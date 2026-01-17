@@ -34,6 +34,7 @@
             alias ct='cargo t'
             alias cc='cargo c'
             export RUST_BACKTRACE=1
+            export PS1="$PS1[nix-shell] "
           '';
         };
       }
