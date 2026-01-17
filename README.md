@@ -1,3 +1,7 @@
 # brain
 
-Second brain applications
+WIP
+
+## Development
+
+Enter the development environment with `nix develop`.
