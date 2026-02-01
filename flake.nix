@@ -32,6 +32,7 @@
             export RUST_LOG=debug
             alias cr='cargo r'
             alias ct='cargo t'
+            alias ctn='cargo t -- --nocapture'
             alias cc='cargo c'
             export RUST_BACKTRACE=1
             export PS1="$PS1[nix-shell] "
