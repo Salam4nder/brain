@@ -2,6 +2,7 @@ use std::{
     error::Error,
     fmt::{Display, Formatter},
     fs::{File, create_dir_all},
+    io::{BufRead, BufReader, Write},
     path::PathBuf,
 };
 
@@ -26,7 +27,7 @@ impl Display for InitFilesError {
 }
 impl Error for InitFilesError {}
 
-fn init(root_path: std::path::PathBuf) -> Result<(), InitFilesError> {
+fn init(root_path: PathBuf) -> Result<(), InitFilesError> {
     let path_str = root_path
         .to_str()
         .ok_or(InitFilesError::PathError("parsing path to str".to_string()))?;
@@ -48,17 +49,52 @@ fn init(root_path: std::path::PathBuf) -> Result<(), InitFilesError> {
     Ok(())
 }
 
+fn append_todo(root_path: PathBuf, todo: &str) -> Result<(), Box<dyn Error>> {
+    let mut path = PathBuf::from(root_path);
+    path.push(DEFAULT_TODO_DIRECTORY);
+    path.push(DEFAULT_TODO_FILE);
+    let mut file = std::fs::File::options().append(true).open(path)?;
+    writeln!(&mut file, "{todo}")?;
+    Ok(())
+}
+
+fn read_todos(root_path: PathBuf) -> Result<(), Box<dyn Error>> {
+    let mut path = PathBuf::from(root_path);
+    path.push(DEFAULT_TODO_DIRECTORY);
+    path.push(DEFAULT_TODO_FILE);
+    // TODO: io copy?
+    let file = std::fs::File::open(path)?;
+    let reader = BufReader::new(file);
+    for line in reader.lines() {
+        let _ = dbg!(line);
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+    use rand::prelude::*;
     use std::os::unix::ffi::OsStringExt;
     use std::path::PathBuf;
 
-    use crate::file::{InitFilesError, init};
+    use crate::file::{InitFilesError, append_todo, init, read_todos};
+
+    fn tmp_dir() -> PathBuf {
+        let rand_string: String = rand::rng()
+            .sample_iter(&rand::distr::Alphanumeric)
+            .take(24)
+            .map(char::from)
+            .collect();
+
+        let mut tmp = PathBuf::from(std::env::temp_dir());
+        tmp.push(rand_string);
+        tmp
+    }
 
     #[test]
     fn test_init() {
-        let tmp = std::env::temp_dir();
-        if let Err(e) = init(tmp) {
+        if let Err(e) = init(tmp_dir()) {
             dbg!(e);
         };
     }
@@ -69,5 +105,22 @@ mod tests {
         let invalid = std::ffi::OsString::from_vec(vec![0xFF]);
         let result = init(PathBuf::from(invalid));
         assert!(matches!(result, Err(InitFilesError::PathError(..))))
+    }
+
+    #[test]
+    fn test_read_todos() {
+        let tmp = tmp_dir();
+        if let Err(e) = init(tmp.clone()) {
+            dbg!(e);
+        };
+        if let Err(e) = append_todo(tmp.clone(), "one") {
+            dbg!(e);
+        };
+        if let Err(e) = append_todo(tmp.clone(), "two") {
+            dbg!(e);
+        };
+        if let Err(e) = read_todos(tmp) {
+            dbg!(e);
+        };
     }
 }
