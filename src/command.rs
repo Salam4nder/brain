@@ -3,10 +3,10 @@ use std::fmt::Display;
 pub const MSG_HELP_ALL: &str = "USAGE: <COMMAND> [SUB COMMAND] [OPTIONS]
 
 COMMANDS:
-  todo <SUB COMMAND> - Control your TODOs. Defaults to 'todo ls'. 'todo <msg> is short for todo new <msg>.
+  todo <your-new-todo> OR [SUB COMMAND] - Control your TODOs. Running just `todo` defaults to 'todo ls'.
   SUB COMMANDS:
-    new - create a new todo
-    ls  - list todos
+    ls        - list TODOs
+    rm  [ARG] - remove one or more TODOs that match ARG.
 
   note <SUB COMMAND> - Control your notes.
   SUB COMMANDS:
@@ -23,136 +23,116 @@ SUB COMMANDS:
     ls  - list current todos
 ";
 
+pub const MSG_HELP_NOTE: &str = "USAGE: note [SUB COMMAND] [OPTIONS]
+SUB COMMANDS:
+";
+
 /// Defines a fully parsed CLI command for this program. Built with the [`Builder`].
 pub struct Full {
-    pub root: Root,
-    pub sub: Sub,
+    pub root: RootCommand,
+    pub sub: SubCommand,
+    pub arg: String,
 }
 
-/// Defines a root command, parsed from stdin. Only exposed for pattern matching.
+/// Defines a [`RootCommand`] command, parsed from stdin. Only exposed for pattern matching.
 #[derive(Debug)]
-pub enum Root {
+pub enum RootCommand {
     Todo,
     Note,
     Help,
 }
 
-impl Display for Root {
+impl Display for RootCommand {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Root::Todo => write!(f, "todo"),
-            Root::Note => write!(f, "note"),
-            Root::Help => write!(f, "help"),
+            RootCommand::Todo => write!(f, "todo"),
+            RootCommand::Note => write!(f, "note"),
+            RootCommand::Help => write!(f, "help"),
         }
     }
 }
 
-impl TryFrom<&str> for Root {
+impl TryFrom<&str> for RootCommand {
     type Error = String;
     fn try_from(value: &str) -> Result<Self, Self::Error> {
         match value.as_ref() {
-            "todo" => Ok(Root::Todo),
-            "note" => Ok(Root::Note),
-            "help" => Ok(Root::Help),
+            "todo" => Ok(RootCommand::Todo),
+            "note" => Ok(RootCommand::Note),
+            "help" => Ok(RootCommand::Help),
             _ => Err(format!("command '{value}' is unsupported")),
-        }
-    }
-}
-
-impl Root {
-    /// Returns a [`ValidSubcommands`] which contains a vec of valid [`Sub`]s for the given
-    /// [`Root`].
-    fn valid_subcommands(&self) -> ValidSubcommands {
-        let mut out = ValidSubcommands::new();
-        match self {
-            Root::Todo => {
-                out.sub_commands.push(Sub::None);
-                out.sub_commands.push(Sub::New);
-                out.sub_commands.push(Sub::List);
-                out.sub_commands.push(Sub::Remove);
-                out
-            }
-            Root::Note => out,
-            Root::Help => {
-                out.sub_commands.push(Sub::None);
-                out.sub_commands.push(Sub::Todo);
-                out.sub_commands.push(Sub::Note);
-                out
-            }
         }
     }
 }
 
 /// Defines a valid sub-command, parsed from stdin. Only exposed for pattern matching.
 #[derive(Debug, PartialEq)]
-pub enum Sub {
-    None,
+pub enum SubCommand {
+    ValidTodoCommands(Todo),
+    ValidHelpCommands(Help),
+    ValidNoteCommands(Note),
+}
+
+impl SubCommand {
+    fn from_root(root: &RootCommand, sub: &str) -> Self {
+        match root {
+            RootCommand::Todo => match sub {
+                "" => return Self::ValidTodoCommands(Todo::List),
+                "ls" => return Self::ValidTodoCommands(Todo::List),
+                "rm" => return Self::ValidTodoCommands(Todo::Remove),
+                _ => return Self::ValidTodoCommands(Todo::New(sub.to_string())),
+            },
+            RootCommand::Note => match sub {
+                _ => Self::ValidHelpCommands(Help::Note),
+            },
+            RootCommand::Help => match sub {
+                "todo" => return Self::ValidHelpCommands(Help::Todo),
+                "note" => return Self::ValidHelpCommands(Help::Note),
+                "" => return Self::ValidHelpCommands(Help::Empty),
+                _ => return Self::ValidHelpCommands(Help::Empty),
+            },
+        }
+    }
+
+    fn has_argument(&self) -> bool {
+        match self {
+            SubCommand::ValidTodoCommands(Todo::Remove) => true,
+            _ => false,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Todo {
+    New(String),
     List,
-    New,
-    Todo,
-    Note,
     Remove,
 }
 
-impl Display for Sub {
+#[derive(Debug, PartialEq)]
+pub enum Help {
+    Empty,
+    Todo,
+    Note,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Note {
+    Empty,
+}
+
+impl Display for SubCommand {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Sub::None => write!(f, "<empty>"),
-            Sub::List => write!(f, "ls"),
-            Sub::New => write!(f, "new"),
-            Sub::Todo => write!(f, "todo"),
-            Sub::Note => write!(f, "note"),
-            Sub::Remove => write!(f, "rm"),
+            SubCommand::ValidTodoCommands(Todo::New(_)) => write!(f, "new"),
+            SubCommand::ValidTodoCommands(Todo::List) => write!(f, "ls"),
+            SubCommand::ValidTodoCommands(Todo::Remove) => write!(f, "rm"),
+
+            SubCommand::ValidNoteCommands(Note::Empty) => write!(f, "<empty>"),
+
+            SubCommand::ValidHelpCommands(Help::Empty) => write!(f, "<empty"),
+            SubCommand::ValidHelpCommands(Help::Todo) => write!(f, "todo"),
+            SubCommand::ValidHelpCommands(Help::Note) => write!(f, "note"),
         }
-    }
-}
-
-impl TryFrom<&str> for Sub {
-    type Error = String;
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        match value.as_ref() {
-            "" => Ok(Sub::None),
-            " " => Ok(Sub::None),
-            "ls" => Ok(Sub::List),
-            "new" => Ok(Sub::New),
-            "todo" => Ok(Sub::Todo),
-            "rm" => Ok(Sub::Remove),
-            _ => Err(format!("sub-command '{value}' is unsupported")),
-        }
-    }
-}
-
-/// Defines valid sub commands for a root command.
-#[derive(Debug)]
-struct ValidSubcommands {
-    sub_commands: Vec<Sub>,
-}
-
-impl ValidSubcommands {
-    /// Returns an empty [`ValidSubcommands`].
-    fn new() -> Self {
-        Self {
-            sub_commands: vec![],
-        }
-    }
-}
-
-impl std::ops::Deref for ValidSubcommands {
-    type Target = Vec<Sub>;
-    fn deref(&self) -> &Self::Target {
-        &self.sub_commands
-    }
-}
-
-impl Display for ValidSubcommands {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let cmds = self
-            .sub_commands
-            .iter()
-            .map(|s| s.to_string())
-            .collect::<Vec<String>>()
-            .join(" ");
-        write!(f, "{cmds}")
     }
 }
 
@@ -160,25 +140,14 @@ impl Display for ValidSubcommands {
 #[derive(Debug)]
 pub enum BuilderError {
     ParsingRootCommand(String),
-    ParsingSubCommand(String),
-    InvalidSubCommand {
-        root: Root,
-        sub: Sub,
-        valid: ValidSubcommands,
-    },
+    MissingArgument(String),
 }
 
 impl Display for BuilderError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             BuilderError::ParsingRootCommand(s) => write!(f, "parsing root command, {s}"),
-            BuilderError::ParsingSubCommand(s) => write!(f, "parsing sub command, {s}"),
-            BuilderError::InvalidSubCommand { root, sub, valid } => {
-                write!(
-                    f,
-                    "{sub} is not a valid sub-command for {root}, valid sub-commands are: {valid}"
-                )
-            }
+            BuilderError::MissingArgument(s) => write!(f, "{s} expects and argument"),
         }
     }
 }
@@ -189,26 +158,34 @@ impl std::error::Error for BuilderError {}
 pub struct Builder<'a> {
     root: &'a str,
     sub: &'a str,
+    arg: &'a str,
 }
 
 impl<'a> Builder<'a> {
-    /// Returns a minimally viable [`Builder`] that will build into the [`Root::Help`] command.
+    /// Returns a minimally viable [`Builder`] that will build into the [`RootCommand::Help`] command.
     pub fn new() -> Self {
         Self {
             root: "help",
             sub: "",
+            arg: "",
         }
     }
 
-    /// Sets the root str to be later parsed into a [`Root`].
+    /// Sets the `root` str to be later parsed into a [`RootCommand`].
     pub fn root(mut self, root: &'a str) -> Builder<'a> {
         self.root = root;
         self
     }
 
-    /// Sets the sub str to be later parsed into a [`Sub`].
+    /// Sets the `sub` str to be later parsed into a [`SubCommand`].
     pub fn sub(mut self, sub: &'a str) -> Builder<'a> {
         self.sub = sub;
+        self
+    }
+
+    /// Sets the `arg` str to be later parsed into a [`SubCommand`].
+    pub fn arg(mut self, arg: &'a str) -> Builder<'a> {
+        self.arg = arg;
         self
     }
 
@@ -216,21 +193,20 @@ impl<'a> Builder<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`BuilderError::ParsingRootCommand`] if we can't parse the root command.
-    /// Returns [`BuilderError::ParsingSubCommand`] if we can't parse the sub command.
-    /// Returns [`BuilderError::InvalidSubCommand`] if the provided sub-command is not valid for
-    /// the provided root command.
+    /// Returns [`BuilderError::ParsingRootCommand`] if we can't parse the [`RootCommand`].
     pub fn build(self) -> Result<Full, BuilderError> {
-        let root = Root::try_from(self.root)
+        let root = RootCommand::try_from(self.root)
             .map_err(|e| BuilderError::ParsingRootCommand(e.to_string()))?;
-        let sub =
-            Sub::try_from(self.sub).map_err(|e| BuilderError::ParsingSubCommand(e.to_string()))?;
+        let sub = SubCommand::from_root(&root, self.sub);
+        let arg = if sub.has_argument() {
+            if self.arg.is_empty() {
+                return Err(BuilderError::MissingArgument(sub.to_string()));
+            }
+            self.arg.to_string()
+        } else {
+            String::new()
+        };
 
-        let valid = root.valid_subcommands();
-        if !valid.contains(&sub) {
-            return Err(BuilderError::InvalidSubCommand { root, sub, valid });
-        }
-
-        Ok(Full { root, sub })
+        Ok(Full { root, sub, arg })
     }
 }
