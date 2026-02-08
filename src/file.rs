@@ -4,12 +4,12 @@ use std::{
     path::PathBuf,
 };
 
-pub const DEFAULT_ROOT_DIRECTORY_NAME: &str = ".brain";
+pub const DEFAULT_ROOT_DIRECTORY: &str = ".brain";
 const DEFAULT_NOTE_DIRECTORY: &str = "note";
 const DEFAULT_TODO_DIRECTORY: &str = "todo";
 const DEFAULT_TODO_FILE: &str = "todo.txt";
 
-struct Structure {
+pub struct Structure {
     root_path: PathBuf,
     todo_path: PathBuf,
     notes_path: PathBuf,
@@ -45,25 +45,30 @@ impl Structure {
             notes_path,
         })
     }
+
+    pub fn todo_file(&self) -> TodoFile {
+        TodoFile {
+            path: self.todo_path.clone(),
+        }
+    }
 }
 
-fn append_todo(root_path: PathBuf, todo: &str) -> Result<(), std::io::Error> {
-    let mut path = PathBuf::from(root_path);
-    path.push(DEFAULT_TODO_DIRECTORY);
-    path.push(DEFAULT_TODO_FILE);
-    let mut file = std::fs::File::options().append(true).open(path)?;
-    writeln!(&mut file, "{todo}")?;
-    Ok(())
+pub struct TodoFile {
+    path: PathBuf,
 }
 
-fn read_todos(root_path: PathBuf) -> Result<Vec<String>, std::io::Error> {
-    let mut path = PathBuf::from(root_path);
-    path.push(DEFAULT_TODO_DIRECTORY);
-    path.push(DEFAULT_TODO_FILE);
-    // TODO: io copy?
-    let file = std::fs::File::open(path)?;
-    let reader = BufReader::new(file);
-    reader.lines().collect()
+impl TodoFile {
+    pub fn read(&self) -> Result<Vec<String>, std::io::Error> {
+        let file = File::open(&self.path)?;
+        let reader = BufReader::new(file);
+        reader.lines().collect()
+    }
+
+    pub fn append(&self, todo: &str) -> Result<(), std::io::Error> {
+        let mut file = File::options().append(true).open(&self.path)?;
+        writeln!(&mut file, "{todo}")?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -100,19 +105,14 @@ mod tests {
     }
 
     #[test]
-    fn test_read_todos() {
-        let tmp = tmp_dir();
-        if let Err(e) = Structure::try_new(&tmp) {
-            dbg!(e);
-        };
-        if let Err(e) = append_todo(tmp.clone(), "one") {
-            dbg!(e);
-        };
-        if let Err(e) = append_todo(tmp.clone(), "two") {
-            dbg!(e);
-        };
-        if let Err(e) = read_todos(tmp) {
-            dbg!(e);
-        };
+    fn todo_file_read_write() {
+        let tmp_dir = tmp_dir();
+        let fs = Structure::try_new(&tmp_dir).unwrap();
+        let todo_file = fs.todo_file();
+        todo_file.append("one").unwrap();
+        todo_file.append("two").unwrap();
+        todo_file.append("three").unwrap();
+        let todos = todo_file.read().unwrap();
+        assert_eq!(todos.len(), 3);
     }
 }
