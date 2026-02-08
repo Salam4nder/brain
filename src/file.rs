@@ -1,5 +1,5 @@
 use std::{
-    fs::{File, create_dir_all},
+    fs::{File, OpenOptions, create_dir_all},
     io::{BufRead, BufReader, Write},
     path::PathBuf,
 };
@@ -22,19 +22,23 @@ impl Structure {
     ///
     /// [`std::io::Error`] is returned if we can't create any of the necessary directories.
     pub fn try_new(root_path: &PathBuf) -> Result<Self, std::io::Error> {
-        let mut todo_path = PathBuf::from(&root_path);
+        // TODO: Don't unwrap.
+        let home = std::env::var("HOME").expect("$HOME is set");
+        let mut todo_path = PathBuf::from(&home);
+        todo_path.push(root_path);
         todo_path.push(DEFAULT_TODO_DIRECTORY);
+        create_dir_all(&todo_path)?;
+        todo_path.push(DEFAULT_TODO_FILE);
         if !std::fs::exists(&todo_path)? {
-            create_dir_all(&todo_path)?;
-            todo_path.push(DEFAULT_TODO_FILE);
             File::create_new(&todo_path)?;
             println!("Created ~{}", &todo_path.display());
         };
 
-        let mut notes_path = PathBuf::from(&root_path);
+        let mut notes_path = PathBuf::from(home);
+        notes_path.push(root_path);
         notes_path.push(DEFAULT_NOTE_DIRECTORY);
+        create_dir_all(&notes_path)?;
         if !std::fs::exists(&notes_path)? {
-            create_dir_all(&notes_path)?;
             println!("Created ~{}", &notes_path.display());
         }
         let root_path = root_path.clone();
@@ -62,6 +66,15 @@ impl TodoFile {
         let file = File::open(&self.path)?;
         let reader = BufReader::new(file);
         reader.lines().collect()
+    }
+
+    pub fn write(&self, val: Vec<String>) -> Result<(), std::io::Error> {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(&self.path)?;
+        let v = val.join("\n");
+        file.write_all(v.as_bytes())
     }
 
     pub fn append(&self, todo: &str) -> Result<(), std::io::Error> {
