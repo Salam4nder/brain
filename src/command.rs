@@ -6,6 +6,144 @@ pub struct Full {
     sub: Sub,
 }
 
+/// Defines a root command, parsed from stdin.
+#[derive(Debug)]
+pub enum Root {
+    Todo,
+    Note,
+    Help,
+}
+
+impl Display for Root {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Root::Todo => write!(f, "todo"),
+            Root::Note => write!(f, "note"),
+            Root::Help => write!(f, "help"),
+        }
+    }
+}
+
+impl TryFrom<&str> for Root {
+    type Error = String;
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        match value.as_ref() {
+            "todo" => Ok(Root::Todo),
+            "note" => Ok(Root::Note),
+            _ => Err(format!("command '{value}' is unsupported")),
+        }
+    }
+}
+
+impl Root {
+    /// Returns a [`ValidSubcommands`] which contains a vec of valid [`Sub`].
+    fn valid_subcommands(&self) -> ValidSubcommands {
+        let mut out = ValidSubcommands::new();
+        match self {
+            Root::Todo => {
+                out.sub_commands.push(Sub::None);
+                out.sub_commands.push(Sub::New);
+                out.sub_commands.push(Sub::List);
+                out
+            }
+            Root::Note => out,
+            Root::Help => out,
+        }
+    }
+}
+
+/// Defines a valid sub-command, parsed from stdin.
+#[derive(Debug, PartialEq)]
+pub enum Sub {
+    None,
+    List,
+    New,
+}
+
+impl Display for Sub {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Sub::None => write!(f, "none"),
+            Sub::List => write!(f, "list"),
+            Sub::New => write!(f, "new"),
+        }
+    }
+}
+
+impl TryFrom<&str> for Sub {
+    type Error = String;
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        match value.as_ref() {
+            "ls" => Ok(Sub::List),
+            "new" => Ok(Sub::New),
+            _ => Err(format!("sub-command '{value}' is insupported")),
+        }
+    }
+}
+
+/// Defines valid sub commands for a root command.
+#[derive(Debug)]
+struct ValidSubcommands {
+    sub_commands: Vec<Sub>,
+}
+
+impl ValidSubcommands {
+    /// Returns an empty [`ValidSubcommands`].
+    fn new() -> Self {
+        Self {
+            sub_commands: vec![],
+        }
+    }
+}
+
+impl std::ops::Deref for ValidSubcommands {
+    type Target = Vec<Sub>;
+    fn deref(&self) -> &Self::Target {
+        &self.sub_commands
+    }
+}
+
+impl Display for ValidSubcommands {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let cmds = self
+            .sub_commands
+            .iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<String>>()
+            .join(" ");
+        write!(f, "valid sub-commands are {cmds}")
+    }
+}
+
+/// Error that is returned if we fail to build a [`Full`] through [`Builder`].
+#[derive(Debug)]
+pub enum BuilderError {
+    ParsingRootCommand(String),
+    ParsingSubCommand(String),
+    InvalidSubCommand {
+        root: Root,
+        sub: Sub,
+        valid: ValidSubcommands,
+    },
+}
+
+impl Display for BuilderError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            BuilderError::ParsingRootCommand(s) => write!(f, "parsing root command, {s}"),
+            BuilderError::ParsingSubCommand(s) => write!(f, "parsing sub command, {s}"),
+            BuilderError::InvalidSubCommand { root, sub, valid } => {
+                write!(
+                    f,
+                    "{sub} is not a valid sub-command for {root}. Try any of these: {valid}"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for BuilderError {}
+
 /// Builder used to build a [`Full`]lly parsed CLI command.
 pub struct Builder<'a> {
     root: &'a str,
@@ -53,143 +191,5 @@ impl<'a> Builder<'a> {
         }
 
         Ok(Full { root, sub })
-    }
-}
-
-/// Error that is returned if we fail to build a [`Full`] through [`Builder`].
-#[derive(Debug)]
-pub enum BuilderError {
-    ParsingRootCommand(String),
-    ParsingSubCommand(String),
-    InvalidSubCommand {
-        root: Root,
-        sub: Sub,
-        valid: ValidSubcommands,
-    },
-}
-
-impl Display for BuilderError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            BuilderError::ParsingRootCommand(s) => write!(f, "parsing root command, {s}"),
-            BuilderError::ParsingSubCommand(s) => write!(f, "parsing sub command, {s}"),
-            BuilderError::InvalidSubCommand { root, sub, valid } => {
-                write!(
-                    f,
-                    "{sub} is not a valid sub-command for {root}. Try any of these: {valid}"
-                )
-            }
-        }
-    }
-}
-
-impl std::error::Error for BuilderError {}
-
-/// Defines a root command, parsed from stdin.
-#[derive(Debug)]
-pub enum Root {
-    Todo,
-    Note,
-    Help,
-}
-
-impl Display for Root {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Root::Todo => write!(f, "todo"),
-            Root::Note => write!(f, "note"),
-            Root::Help => write!(f, "help"),
-        }
-    }
-}
-
-/// Defines valid sub commands for a root command.
-#[derive(Debug)]
-struct ValidSubcommands {
-    sub_commands: Vec<Sub>,
-}
-
-impl ValidSubcommands {
-    /// Returns an empty [`ValidSubcommands`].
-    fn new() -> Self {
-        Self {
-            sub_commands: vec![],
-        }
-    }
-}
-
-impl std::ops::Deref for ValidSubcommands {
-    type Target = Vec<Sub>;
-    fn deref(&self) -> &Self::Target {
-        &self.sub_commands
-    }
-}
-
-impl Display for ValidSubcommands {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let cmds = self
-            .sub_commands
-            .iter()
-            .map(|s| s.to_string())
-            .collect::<Vec<String>>()
-            .join(" ");
-        write!(f, "valid sub-commands are {cmds}")
-    }
-}
-
-impl Root {
-    /// Returns a [`ValidSubcommands`] which contains a vec of valid [`Sub`].
-    fn valid_subcommands(&self) -> ValidSubcommands {
-        let mut out = ValidSubcommands::new();
-        match self {
-            Root::Todo => {
-                out.sub_commands.push(Sub::None);
-                out.sub_commands.push(Sub::New);
-                out.sub_commands.push(Sub::List);
-                out
-            }
-            Root::Note => out,
-            Root::Help => out,
-        }
-    }
-}
-
-/// Defines a valid sub-command, parsed from stdin.
-#[derive(Debug, PartialEq)]
-pub enum Sub {
-    None,
-    List,
-    New,
-}
-
-impl Display for Sub {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Sub::None => write!(f, "none"),
-            Sub::List => write!(f, "list"),
-            Sub::New => write!(f, "new"),
-        }
-    }
-}
-
-impl TryFrom<&str> for Root {
-    type Error = String;
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        match value.as_ref() {
-            "todo" => Ok(Root::Todo),
-            "note" => Ok(Root::Note),
-            _ => Err(format!("command '{value}' is unsupported")),
-        }
-    }
-}
-
-impl TryFrom<&str> for Sub {
-    type Error = String;
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        match value.as_ref() {
-            "ls" => Ok(Sub::List),
-            "new" => Ok(Sub::New),
-            _ => Err(format!("sub-command '{value}' is insupported")),
-        }
     }
 }
