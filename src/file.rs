@@ -27,6 +27,12 @@ impl Display for InitFilesError {
 }
 impl Error for InitFilesError {}
 
+/// Initializes the root directory with all necessary files.
+///
+/// # Errors
+///
+/// [`InitFilesError::PathError`] is returned if we can't parse the `root_path` to an str.
+/// [`InitFilesError::IoError`] is returned if we can't create any of the necessary directories.
 fn init(root_path: PathBuf) -> Result<(), InitFilesError> {
     let path_str = root_path
         .to_str()
