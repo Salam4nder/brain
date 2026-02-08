@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-pub const MSG_HELP: &str = "USAGE: <COMMAND> [SUB COMMAND] [OPTIONS]
+pub const MSG_HELP_ALL: &str = "USAGE: <COMMAND> [SUB COMMAND] [OPTIONS]
 
 COMMANDS:
   todo <SUB COMMAND> - Control your TODOs. Defaults to 'todo ls'.
@@ -18,6 +18,12 @@ COMMANDS:
     note - Print usage help for the note command.
 ";
 
+pub const MSG_HELP_TODO: &str = "USAGE: todo [SUB COMMAND] [OPTIONS]
+SUB COMMANDS:
+    new - create a new todo
+    ls  - list current todos
+";
+
 /// Defines a fully parsed CLI command for this program. Built with the [`Builder`].
 ///
 pub struct Full {
@@ -27,12 +33,15 @@ pub struct Full {
 
 impl Full {
     pub fn handle(&self) {
-        match self {
-            Full {
-                root: Root::Help,
-                sub: Sub::None,
-            } => {
-                println!("{MSG_HELP}")
+        let (root, sub) = (&self.root, &self.sub);
+        dbg!(&root);
+        dbg!(&sub);
+        match (root, sub) {
+            (Root::Help, Sub::None) => {
+                println!("{MSG_HELP_ALL}")
+            }
+            (Root::Help, Sub::Todo) => {
+                println!("{MSG_HELP_TODO}")
             }
             _ => unimplemented!(),
         }
@@ -123,6 +132,7 @@ impl TryFrom<&str> for Sub {
             "all" => Ok(Sub::None),
             "ls" => Ok(Sub::List),
             "new" => Ok(Sub::New),
+            "todo" => Ok(Sub::Todo),
             _ => Err(format!("sub-command '{value}' is unsupported")),
         }
     }
@@ -158,7 +168,7 @@ impl Display for ValidSubcommands {
             .map(|s| s.to_string())
             .collect::<Vec<String>>()
             .join(" ");
-        write!(f, "valid sub-commands are {cmds}")
+        write!(f, "{cmds}")
     }
 }
 
@@ -182,7 +192,7 @@ impl Display for BuilderError {
             BuilderError::InvalidSubCommand { root, sub, valid } => {
                 write!(
                     f,
-                    "{sub} is not a valid sub-command for {root}. Try any of these: {valid}"
+                    "{sub} is not a valid sub-command for {root}, valid sub-commands are: {valid}"
                 )
             }
         }
