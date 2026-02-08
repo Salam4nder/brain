@@ -3,17 +3,16 @@ use std::fmt::Display;
 pub const MSG_HELP_ALL: &str = "USAGE: <COMMAND> [SUB COMMAND] [OPTIONS]
 
 COMMANDS:
-  todo <SUB COMMAND> - Control your TODOs. Defaults to 'todo ls'.
+  todo <SUB COMMAND> - Control your TODOs. Defaults to 'todo ls'. 'todo <msg> is short for todo new <msg>.
   SUB COMMANDS:
     new - create a new todo
-    ls  - list current todos
+    ls  - list todos
 
   note <SUB COMMAND> - Control your notes.
   SUB COMMANDS:
 
-  help               - Print help about a specific command. Defaults to 'help all'.
+  help               - Print help about a specific command. Defaults to 'help', which prints this.
   SUB COMMANDS:
-    all  - Print this message.
     todo - Print usage help for the todo command.
     note - Print usage help for the note command.
 ";
@@ -25,32 +24,14 @@ SUB COMMANDS:
 ";
 
 /// Defines a fully parsed CLI command for this program. Built with the [`Builder`].
-///
 pub struct Full {
-    root: Root,
-    sub: Sub,
+    pub root: Root,
+    pub sub: Sub,
 }
 
-impl Full {
-    pub fn handle(&self) {
-        let (root, sub) = (&self.root, &self.sub);
-        dbg!(&root);
-        dbg!(&sub);
-        match (root, sub) {
-            (Root::Help, Sub::None) => {
-                println!("{MSG_HELP_ALL}")
-            }
-            (Root::Help, Sub::Todo) => {
-                println!("{MSG_HELP_TODO}")
-            }
-            _ => unimplemented!(),
-        }
-    }
-}
-
-/// Defines a root command, parsed from stdin.
+/// Defines a root command, parsed from stdin. Only exposed for pattern matching.
 #[derive(Debug)]
-enum Root {
+pub enum Root {
     Todo,
     Note,
     Help,
@@ -88,6 +69,7 @@ impl Root {
                 out.sub_commands.push(Sub::None);
                 out.sub_commands.push(Sub::New);
                 out.sub_commands.push(Sub::List);
+                out.sub_commands.push(Sub::Remove);
                 out
             }
             Root::Note => out,
@@ -101,24 +83,26 @@ impl Root {
     }
 }
 
-/// Defines a valid sub-command, parsed from stdin.
+/// Defines a valid sub-command, parsed from stdin. Only exposed for pattern matching.
 #[derive(Debug, PartialEq)]
-enum Sub {
+pub enum Sub {
     None,
     List,
     New,
     Todo,
     Note,
+    Remove,
 }
 
 impl Display for Sub {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Sub::None => write!(f, "<empty>"),
-            Sub::List => write!(f, "list"),
+            Sub::List => write!(f, "ls"),
             Sub::New => write!(f, "new"),
             Sub::Todo => write!(f, "todo"),
             Sub::Note => write!(f, "note"),
+            Sub::Remove => write!(f, "rm"),
         }
     }
 }
@@ -129,10 +113,10 @@ impl TryFrom<&str> for Sub {
         match value.as_ref() {
             "" => Ok(Sub::None),
             " " => Ok(Sub::None),
-            "all" => Ok(Sub::None),
             "ls" => Ok(Sub::List),
             "new" => Ok(Sub::New),
             "todo" => Ok(Sub::Todo),
+            "rm" => Ok(Sub::Remove),
             _ => Err(format!("sub-command '{value}' is unsupported")),
         }
     }
@@ -212,7 +196,7 @@ impl<'a> Builder<'a> {
     pub fn new() -> Self {
         Self {
             root: "help",
-            sub: "all",
+            sub: "",
         }
     }
 
