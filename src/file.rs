@@ -24,21 +24,23 @@ impl Structure {
     ///
     /// [`InitFilesError::PathError`] is returned if we can't parse the `root_path` to an str.
     /// [`InitFilesError::IoError`] is returned if we can't create any of the necessary directories.
-    pub fn try_new(root_path: PathBuf) -> Result<Self, InitFilesError> {
+    pub fn try_new(root_path: &PathBuf) -> Result<Self, InitFilesError> {
         let mut todo_path = PathBuf::from(&root_path);
         todo_path.push(DEFAULT_TODO_DIRECTORY);
         if !std::fs::exists(&todo_path).map_err(|e| InitFilesError::IoError(e))? {
             create_dir_all(&todo_path).map_err(|e| InitFilesError::IoError(e))?;
             todo_path.push(DEFAULT_TODO_FILE);
             File::create_new(&todo_path).map_err(|e| InitFilesError::IoError(e))?;
-            println!("Created ~/{}", &todo_path.display());
+            println!("Created ~{}", &todo_path.display());
         };
 
         let mut notes_path = PathBuf::from(&root_path);
+        notes_path.push(DEFAULT_NOTE_DIRECTORY);
         if !std::fs::exists(&notes_path).map_err(|e| InitFilesError::IoError(e))? {
-            notes_path.push(DEFAULT_NOTE_DIRECTORY);
-            println!("Created ~/{}", &notes_path.display());
+            create_dir_all(&notes_path).map_err(|e| InitFilesError::IoError(e))?;
+            println!("Created ~{}", &notes_path.display());
         }
+        let root_path = root_path.clone();
 
         Ok(Self {
             root_path,
@@ -49,6 +51,7 @@ impl Structure {
 }
 
 #[derive(Debug)]
+// TODO: Bad name I think.
 enum InitFilesError {
     IoError(std::io::Error),
     PathError(String),
@@ -86,11 +89,9 @@ fn read_todos(root_path: PathBuf) -> Result<Vec<String>, std::io::Error> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use rand::prelude::*;
-    use std::os::unix::ffi::OsStringExt;
-    use std::path::PathBuf;
-
-    use crate::file::{InitFilesError, Structure, append_todo, read_todos};
+    use std::{fs, path::PathBuf};
 
     fn tmp_dir() -> PathBuf {
         let rand_string: String = rand::rng()
@@ -105,16 +106,24 @@ mod tests {
     }
 
     #[test]
-    fn test_init() {
-        if let Err(e) = Structure::try_new(tmp_dir()) {
-            dbg!(e);
-        };
+    fn test_initialisation() {
+        let tmp_dir = tmp_dir();
+        Structure::try_new(&tmp_dir).unwrap();
+        assert!(fs::exists(&tmp_dir).unwrap());
+        assert!(
+            fs::exists(format!(
+                "{}/{DEFAULT_TODO_DIRECTORY}/{DEFAULT_TODO_FILE}",
+                &tmp_dir.display()
+            ))
+            .unwrap()
+        );
+        assert!(fs::exists(format!("{}/{DEFAULT_NOTE_DIRECTORY}", &tmp_dir.display())).unwrap());
     }
 
     #[test]
     fn test_read_todos() {
         let tmp = tmp_dir();
-        if let Err(e) = Structure::try_new(tmp.clone()) {
+        if let Err(e) = Structure::try_new(&tmp) {
             dbg!(e);
         };
         if let Err(e) = append_todo(tmp.clone(), "one") {
