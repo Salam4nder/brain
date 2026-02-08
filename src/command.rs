@@ -1,6 +1,22 @@
 use std::fmt::Display;
 
-/// Defines a fully parsed CLI command for this program.
+pub const MSG_HELP: &str = "USAGE: <COMMAND> [SUB COMMAND] [OPTIONS]
+
+COMMANDS:
+  todo <SUB COMMAND> - Control your TODOs. Defaults to 'todo ls'.
+  SUB COMMANDS:
+    new - create a new todo
+    ls  - list current todos
+
+  note <SUB COMMAND> - Control your notes.
+  SUB COMMANDS:
+
+  help               - Print help about a specific command. Defaults to 'help all'.
+  SUB COMMANDS:
+    all  - Print this message.
+    todo - Print usage help for the todo command.
+    note - Print usage help for the note command.
+";
 pub struct Full {
     root: Root,
     sub: Sub,
