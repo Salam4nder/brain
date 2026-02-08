@@ -1,6 +1,4 @@
 use std::{
-    error::Error,
-    fmt::{Display, Formatter},
     fs::{File, create_dir_all},
     io::{BufRead, BufReader, Write},
     path::PathBuf,
@@ -22,22 +20,21 @@ impl Structure {
     ///
     /// # Errors
     ///
-    /// [`InitFilesError::PathError`] is returned if we can't parse the `root_path` to an str.
-    /// [`InitFilesError::IoError`] is returned if we can't create any of the necessary directories.
-    pub fn try_new(root_path: &PathBuf) -> Result<Self, InitFilesError> {
+    /// [`std::io::Error`] is returned if we can't create any of the necessary directories.
+    pub fn try_new(root_path: &PathBuf) -> Result<Self, std::io::Error> {
         let mut todo_path = PathBuf::from(&root_path);
         todo_path.push(DEFAULT_TODO_DIRECTORY);
-        if !std::fs::exists(&todo_path).map_err(|e| InitFilesError::IoError(e))? {
-            create_dir_all(&todo_path).map_err(|e| InitFilesError::IoError(e))?;
+        if !std::fs::exists(&todo_path)? {
+            create_dir_all(&todo_path)?;
             todo_path.push(DEFAULT_TODO_FILE);
-            File::create_new(&todo_path).map_err(|e| InitFilesError::IoError(e))?;
+            File::create_new(&todo_path)?;
             println!("Created ~{}", &todo_path.display());
         };
 
         let mut notes_path = PathBuf::from(&root_path);
         notes_path.push(DEFAULT_NOTE_DIRECTORY);
-        if !std::fs::exists(&notes_path).map_err(|e| InitFilesError::IoError(e))? {
-            create_dir_all(&notes_path).map_err(|e| InitFilesError::IoError(e))?;
+        if !std::fs::exists(&notes_path)? {
+            create_dir_all(&notes_path)?;
             println!("Created ~{}", &notes_path.display());
         }
         let root_path = root_path.clone();
@@ -49,24 +46,6 @@ impl Structure {
         })
     }
 }
-
-#[derive(Debug)]
-// TODO: Bad name I think.
-enum InitFilesError {
-    IoError(std::io::Error),
-    PathError(String),
-}
-
-impl Display for InitFilesError {
-    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
-        match self {
-            InitFilesError::IoError(e) => write!(f, "writing file, {e}"),
-            InitFilesError::PathError(e) => write!(f, "path is invalid, {e}"),
-        }
-    }
-}
-
-impl Error for InitFilesError {}
 
 fn append_todo(root_path: PathBuf, todo: &str) -> Result<(), std::io::Error> {
     let mut path = PathBuf::from(root_path);
