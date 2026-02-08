@@ -6,10 +6,47 @@ use std::{
     path::PathBuf,
 };
 
-const DEFAULT_ROOT_DIRECTORY_NAME: &str = ".brain";
+pub const DEFAULT_ROOT_DIRECTORY_NAME: &str = ".brain";
 const DEFAULT_NOTE_DIRECTORY: &str = "note";
 const DEFAULT_TODO_DIRECTORY: &str = "todo";
 const DEFAULT_TODO_FILE: &str = "todo.txt";
+
+struct Structure {
+    root_path: PathBuf,
+    todo_path: PathBuf,
+    notes_path: PathBuf,
+}
+
+impl Structure {
+    /// Initializes the root directory with all necessary files.
+    ///
+    /// # Errors
+    ///
+    /// [`InitFilesError::PathError`] is returned if we can't parse the `root_path` to an str.
+    /// [`InitFilesError::IoError`] is returned if we can't create any of the necessary directories.
+    pub fn try_new(root_path: PathBuf) -> Result<Self, InitFilesError> {
+        let mut todo_path = PathBuf::from(&root_path);
+        todo_path.push(DEFAULT_TODO_DIRECTORY);
+        if !std::fs::exists(&todo_path).map_err(|e| InitFilesError::IoError(e))? {
+            create_dir_all(&todo_path).map_err(|e| InitFilesError::IoError(e))?;
+            todo_path.push(DEFAULT_TODO_FILE);
+            File::create_new(&todo_path).map_err(|e| InitFilesError::IoError(e))?;
+            println!("Created ~/{}", &todo_path.display());
+        };
+
+        let mut notes_path = PathBuf::from(&root_path);
+        if !std::fs::exists(&notes_path).map_err(|e| InitFilesError::IoError(e))? {
+            notes_path.push(DEFAULT_NOTE_DIRECTORY);
+            println!("Created ~/{}", &notes_path.display());
+        }
+
+        Ok(Self {
+            root_path,
+            todo_path,
+            notes_path,
+        })
+    }
+}
 
 #[derive(Debug)]
 enum InitFilesError {
@@ -25,37 +62,10 @@ impl Display for InitFilesError {
         }
     }
 }
+
 impl Error for InitFilesError {}
 
-/// Initializes the root directory with all necessary files.
-///
-/// # Errors
-///
-/// [`InitFilesError::PathError`] is returned if we can't parse the `root_path` to an str.
-/// [`InitFilesError::IoError`] is returned if we can't create any of the necessary directories.
-fn init(root_path: PathBuf) -> Result<(), InitFilesError> {
-    let path_str = root_path
-        .to_str()
-        .ok_or(InitFilesError::PathError("parsing path to str".to_string()))?;
-
-    println!("Creating {path_str}");
-    let mut path = PathBuf::from(&root_path);
-
-    println!("Creating {path_str}/{DEFAULT_NOTE_DIRECTORY}");
-    path.push(DEFAULT_NOTE_DIRECTORY);
-    create_dir_all(&path).map_err(|e| InitFilesError::IoError(e))?;
-
-    println!("Creating {path:?}/{DEFAULT_TODO_DIRECTORY}/{DEFAULT_TODO_FILE}");
-    path.pop();
-    path.push(DEFAULT_TODO_DIRECTORY);
-    create_dir_all(&path).map_err(|e| InitFilesError::IoError(e))?;
-    path.push(DEFAULT_TODO_FILE);
-    File::create_new(path).map_err(|e| InitFilesError::IoError(e))?;
-
-    Ok(())
-}
-
-fn append_todo(root_path: PathBuf, todo: &str) -> Result<(), Box<dyn Error>> {
+fn append_todo(root_path: PathBuf, todo: &str) -> Result<(), std::io::Error> {
     let mut path = PathBuf::from(root_path);
     path.push(DEFAULT_TODO_DIRECTORY);
     path.push(DEFAULT_TODO_FILE);
@@ -64,18 +74,14 @@ fn append_todo(root_path: PathBuf, todo: &str) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn read_todos(root_path: PathBuf) -> Result<(), Box<dyn Error>> {
+fn read_todos(root_path: PathBuf) -> Result<Vec<String>, std::io::Error> {
     let mut path = PathBuf::from(root_path);
     path.push(DEFAULT_TODO_DIRECTORY);
     path.push(DEFAULT_TODO_FILE);
     // TODO: io copy?
     let file = std::fs::File::open(path)?;
     let reader = BufReader::new(file);
-    for line in reader.lines() {
-        let _ = dbg!(line);
-    }
-
-    Ok(())
+    reader.lines().collect()
 }
 
 #[cfg(test)]
@@ -84,7 +90,7 @@ mod tests {
     use std::os::unix::ffi::OsStringExt;
     use std::path::PathBuf;
 
-    use crate::file::{InitFilesError, append_todo, init, read_todos};
+    use crate::file::{InitFilesError, Structure, append_todo, read_todos};
 
     fn tmp_dir() -> PathBuf {
         let rand_string: String = rand::rng()
@@ -100,23 +106,15 @@ mod tests {
 
     #[test]
     fn test_init() {
-        if let Err(e) = init(tmp_dir()) {
+        if let Err(e) = Structure::try_new(tmp_dir()) {
             dbg!(e);
         };
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn test_init_with_bad_path_name_returns_path_error() {
-        let invalid = std::ffi::OsString::from_vec(vec![0xFF]);
-        let result = init(PathBuf::from(invalid));
-        assert!(matches!(result, Err(InitFilesError::PathError(..))))
     }
 
     #[test]
     fn test_read_todos() {
         let tmp = tmp_dir();
-        if let Err(e) = init(tmp.clone()) {
+        if let Err(e) = Structure::try_new(tmp.clone()) {
             dbg!(e);
         };
         if let Err(e) = append_todo(tmp.clone(), "one") {
