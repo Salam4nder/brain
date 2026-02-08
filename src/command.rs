@@ -1,16 +1,19 @@
-use std::{fmt::write, ops::Deref};
+use std::fmt::Display;
 
+/// Defines a fully parsed CLI command for this program.
 pub struct Full {
     root: Root,
     sub: Sub,
 }
 
+/// Builder used to build a [`Full`]lly parsed CLI command.
 pub struct Builder<'a> {
     root: &'a str,
     sub: &'a str,
 }
 
 impl<'a> Builder<'a> {
+    /// Returns a minimally viable [`Builder`] that will build into the [`Root::Help`] command.
     pub fn new() -> Self {
         Self {
             root: "help",
@@ -18,16 +21,26 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// Sets the root str to be later parsed into a [`Root`].
     pub fn root(mut self, root: &'a str) -> Builder<'a> {
         self.root = root;
         self
     }
 
+    /// Sets the sub str to be later parsed into a [`Sub`].
     pub fn sub(mut self, sub: &'a str) -> Builder<'a> {
         self.sub = sub;
         self
     }
 
+    /// Attempts to consume self to build a [`Full`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BuilderError::ParsingRootCommand`] if we can't parse the root command.
+    /// Returns [`BuilderError::ParsingSubCommand`] if we can't parse the sub command.
+    /// Returns [`BuilderError::InvalidSubCommand`] if the provided sub-command is not valid for
+    /// the provided root command.
     pub fn build(self) -> Result<Full, BuilderError> {
         let root = Root::try_from(self.root)
             .map_err(|e| BuilderError::ParsingRootCommand(e.to_string()))?;
@@ -43,6 +56,7 @@ impl<'a> Builder<'a> {
     }
 }
 
+/// Error that is returned if we fail to build a [`Full`] through [`Builder`].
 #[derive(Debug)]
 pub enum BuilderError {
     ParsingRootCommand(String),
@@ -54,7 +68,7 @@ pub enum BuilderError {
     },
 }
 
-impl std::fmt::Display for BuilderError {
+impl Display for BuilderError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             BuilderError::ParsingRootCommand(s) => write!(f, "parsing root command, {s}"),
@@ -71,6 +85,7 @@ impl std::fmt::Display for BuilderError {
 
 impl std::error::Error for BuilderError {}
 
+/// Defines a root command, parsed from stdin.
 #[derive(Debug)]
 pub enum Root {
     Todo,
@@ -78,7 +93,7 @@ pub enum Root {
     Help,
 }
 
-impl std::fmt::Display for Root {
+impl Display for Root {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Root::Todo => write!(f, "todo"),
@@ -88,12 +103,14 @@ impl std::fmt::Display for Root {
     }
 }
 
+/// Defines valid sub commands for a root command.
 #[derive(Debug)]
 struct ValidSubcommands {
     sub_commands: Vec<Sub>,
 }
 
 impl ValidSubcommands {
+    /// Returns an empty [`ValidSubcommands`].
     fn new() -> Self {
         Self {
             sub_commands: vec![],
@@ -108,7 +125,7 @@ impl std::ops::Deref for ValidSubcommands {
     }
 }
 
-impl std::fmt::Display for ValidSubcommands {
+impl Display for ValidSubcommands {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let cmds = self
             .sub_commands
@@ -121,6 +138,7 @@ impl std::fmt::Display for ValidSubcommands {
 }
 
 impl Root {
+    /// Returns a [`ValidSubcommands`] which contains a vec of valid [`Sub`].
     fn valid_subcommands(&self) -> ValidSubcommands {
         let mut out = ValidSubcommands::new();
         match self {
@@ -136,6 +154,7 @@ impl Root {
     }
 }
 
+/// Defines a valid sub-command, parsed from stdin.
 #[derive(Debug, PartialEq)]
 pub enum Sub {
     None,
@@ -143,7 +162,7 @@ pub enum Sub {
     New,
 }
 
-impl std::fmt::Display for Sub {
+impl Display for Sub {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Sub::None => write!(f, "none"),
