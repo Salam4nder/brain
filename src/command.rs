@@ -5,8 +5,9 @@ pub const MSG_HELP_ALL: &str = "USAGE: <COMMAND> [SUB COMMAND] [OPTIONS]
 COMMANDS:
   todo <your-new-todo> OR [SUB COMMAND] - Control your TODOs. Running just `todo` defaults to 'todo ls'.
   SUB COMMANDS:
-    ls        - list TODOs
-    rm  [ARG] - remove one or more TODOs that match ARG.
+    ls        - List TODOs
+    rm  [ARG] - Remove one or more TODOs that match ARG.
+    clear     - Clear all TODOs.
 
   note <SUB COMMAND> - Control your notes.
   SUB COMMANDS:
@@ -19,8 +20,9 @@ COMMANDS:
 
 pub const MSG_HELP_TODO: &str = "USAGE: todo [SUB COMMAND] [OPTIONS]
 SUB COMMANDS:
-    new - create a new todo
-    ls  - list current todos
+    ls        - List TODOs.
+    rm  [ARG] - Remove one or more TODOs that match ARG.
+    clear     - Clear all TODOs.
 ";
 
 pub const MSG_HELP_NOTE: &str = "USAGE: note [SUB COMMAND] [OPTIONS]
@@ -79,6 +81,7 @@ impl SubCommand {
                 "" => return Self::ValidTodoCommands(Todo::List),
                 "ls" => return Self::ValidTodoCommands(Todo::List),
                 "rm" => return Self::ValidTodoCommands(Todo::Remove),
+                "clear" => return Self::ValidTodoCommands(Todo::Clear),
                 _ => return Self::ValidTodoCommands(Todo::New(sub.to_string())),
             },
             RootCommand::Note => match sub {
@@ -105,6 +108,7 @@ impl SubCommand {
 pub enum Todo {
     New(String),
     List,
+    Clear,
     Remove,
 }
 
@@ -125,6 +129,7 @@ impl Display for SubCommand {
         match self {
             SubCommand::ValidTodoCommands(Todo::New(_)) => write!(f, "new"),
             SubCommand::ValidTodoCommands(Todo::List) => write!(f, "ls"),
+            SubCommand::ValidTodoCommands(Todo::Clear) => write!(f, "clear"),
             SubCommand::ValidTodoCommands(Todo::Remove) => write!(f, "rm"),
 
             SubCommand::ValidNoteCommands(Note::Empty) => write!(f, "<empty>"),
