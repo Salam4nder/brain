@@ -9,6 +9,7 @@ const DEFAULT_NOTE_DIRECTORY: &str = "note";
 const DEFAULT_TODO_DIRECTORY: &str = "todo";
 const DEFAULT_TODO_FILE: &str = "todo.txt";
 
+/// Structure defines the file structure used for the application.
 pub struct Structure {
     root_path: PathBuf,
     todo_path: PathBuf,
@@ -57,6 +58,7 @@ impl Structure {
     }
 }
 
+/// Defines operations done on the todo folder.
 pub struct TodoFile {
     path: PathBuf,
 }
@@ -73,7 +75,8 @@ impl TodoFile {
             .write(true)
             .truncate(true)
             .open(&self.path)?;
-        let v = val.join("\n");
+        let mut v = val.join("\n");
+        v.push('\n');
         file.write_all(v.as_bytes())
     }
 
