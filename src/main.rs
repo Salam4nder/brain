@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 #![allow(unused)]
+use std::io::BufRead;
+
 use crate::command::{
     Help, MSG_HELP_ALL, MSG_HELP_NOTE, MSG_HELP_TODO, RootCommand, SubCommand, Todo,
 };
@@ -72,8 +74,29 @@ fn main() -> Result<(), String> {
             let raw_todos = todo_file.read().map_err(|e| e.to_string())?;
             let mut todos = todo::Todos::new();
             todos.extend(raw_todos);
-            todos.retain(|v| !v.contains(arg));
-            todo_file.write(todos.to_vec());
+            let matches: Vec<String> = todos
+                .clone()
+                .iter()
+                .filter(|v| v.contains(arg))
+                .map(|v| v.clone())
+                .collect();
+            println!("Matched the following TODOs based on your argument, confirm? [y/n]");
+            for v in matches {
+                println!("{v}");
+            }
+
+            let mut stdin = std::io::stdin();
+            let mut buf = String::new();
+            stdin.read_line(&mut buf).map_err(|e| e.to_string())?;
+            let buf = buf.trim();
+            if buf == "yes" || buf == "y" {
+                todos.retain(|v| !v.contains(arg));
+                todo_file.write(todos.to_vec()).map_err(|e| e.to_string())?;
+            }
+        }
+        (RootCommand::Todo, SubCommand::ValidTodoCommands(Todo::Clear)) => {
+            let todo_file = file_structure.todo_file();
+            todo_file.write(vec![]).map_err(|e| e.to_string())?;
         }
         _ => unimplemented!(),
     }
