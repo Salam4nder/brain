@@ -1,54 +1,37 @@
 use std::ffi::{OsStr, OsString};
 
-pub const MSG_HELP_ALL: &str = "USAGE: <COMMAND> [SUB COMMAND] [OPTIONS]
-
-COMMANDS:
-  todo <your-new-todo> OR [SUB COMMAND] - Control your TODOs. Running just `todo` defaults to 'todo ls'.
-  SUB COMMANDS:
-    ls        - List TODOs
-    rm  [ARG] - Remove one or more TODOs that match ARG.
-    clear     - Clear all TODOs.
-
-  note <SUB COMMAND> - Control your notes.
-  SUB COMMANDS:
-
-  help               - Print help about a specific command. Defaults to 'help', which prints this.
-  SUB COMMANDS:
-    todo - Print usage help for the todo command.
-    note - Print usage help for the note command.
-";
-
-pub const MSG_HELP_TODO: &str = "USAGE: todo [SUB COMMAND] [OPTIONS]
+pub const MSG_HELP_TODO: &str = "USAGE: todo [SUB COMMAND]
 SUB COMMANDS:
+    <msg>     - Adds <msg> to your TODOs.
     ls        - List TODOs.
     rm  [ARG] - Remove one or more TODOs that match ARG.
     clear     - Clear all TODOs.
+
+EXAMPLES:
+    todo
+    todo clean
+    todo rm clean
+    todo clear
 ";
 
 pub const MSG_HELP_NOTE: &str = "USAGE: note [SUB COMMAND] [OPTIONS]
 SUB COMMANDS:
 ";
 
-pub fn try_it() {
-    let mut args = std::env::args();
-    let cmd = parse_command_from_args(&mut args).unwrap();
-    dbg!(cmd);
-}
+pub const MSG_HELP_REMIND: &str = "USAGE: remind <SUB COMMAND> <title> <unit> <delay>
+SUB COMMANDS:
+    timed  - Your reminder notification will disappear in 10 seconds.
+    static - Your reminder notification will remain until you manually acknowledge it.
 
-pub fn parse_command_from_args(args: &mut std::env::Args) -> Result<Command, String> {
-    if args.next().is_none() {
-        return Err("HELP".into());
-    }
-    match args.next().as_deref() {
-        Some("todo") => parse_todo_command(args).map(Command::Todo),
-        Some("remind") => parse_remind_command(args).map(Command::Remind),
-        _ => return Err("HELP".into()),
-    }
-}
+EXAMPLES:
+    remind timed read -m 15
+    remind static dishes -s 10
+";
 
 #[derive(Debug)]
 pub enum Command {
     Todo(TodoCommand),
+    Help(HelpCommand),
     Remind(RemindCommand),
 }
 
@@ -64,6 +47,27 @@ pub enum TodoCommand {
 pub enum RemindCommand {
     Timed { title: String, delay_secs: u64 },
     Static { title: String, delay_secs: u64 },
+}
+
+#[derive(Debug)]
+pub enum HelpCommand {
+    All,
+    Todo,
+    Note,
+    Remind,
+}
+
+pub fn parse_command_from_args(args: &mut std::env::Args) -> Result<Command, String> {
+    if args.next().is_none() {
+        return Err("args empty".into());
+    }
+    match args.next().as_deref() {
+        Some("todo") => parse_todo_command(args).map(Command::Todo),
+        Some("help") => parse_help_command(args).map(Command::Help),
+        Some("remind") => parse_remind_command(args).map(Command::Remind),
+        Some(v) => return Err(format!("`{v}` is unsupported")),
+        _ => return Err("no command given".into()),
+    }
 }
 
 fn parse_todo_command<I>(args: I) -> Result<TodoCommand, String>
@@ -93,7 +97,7 @@ where
         }
         txt => {
             if iter.next().is_some() {
-                return Err("`todo <new_todo>` takes only one argument".into());
+                return Err("`todo <new_todo>` takes no arguments".into());
             }
             let txt = txt.into();
             return Ok(TodoCommand::New { txt });
@@ -133,6 +137,26 @@ fn parse_remind_command(args: impl IntoIterator<Item = String>) -> Result<Remind
         "timed" => Ok(RemindCommand::Timed { title, delay_secs }),
         _ => unreachable!(),
     }
+}
+
+fn parse_help_command(args: impl IntoIterator<Item = String>) -> Result<HelpCommand, String> {
+    let mut iter = args.into_iter().map(|s| s.to_ascii_lowercase());
+    let first = match iter.next() {
+        None => return Ok(HelpCommand::All),
+        Some(v) => v,
+    };
+
+    let cmd = match first.to_ascii_lowercase().as_str() {
+        "todo" => HelpCommand::Todo,
+        "note" => HelpCommand::Note,
+        "remind" => HelpCommand::Remind,
+        v => return Err(format!("`{v}` is unsupported")),
+    };
+
+    if iter.next().is_some() {
+        return Err("`help` takes only one argument".into());
+    }
+    Ok(cmd)
 }
 
 #[cfg(test)]
