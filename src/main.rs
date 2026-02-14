@@ -2,7 +2,9 @@
 #![allow(unused)]
 use std::io::BufRead;
 
-use crate::command::{Command, RemindCommand, TodoCommand};
+use crate::command::{
+    Command, HelpCommand, MSG_HELP_NOTE, MSG_HELP_REMIND, MSG_HELP_TODO, RemindCommand, TodoCommand,
+};
 
 mod command;
 mod file;
@@ -28,6 +30,20 @@ fn main() -> Result<(), String> {
 
     let cmd = command::parse_command_from_args(&mut args)?;
     match cmd {
+        Command::Help(HelpCommand::All) => {
+            println!("{MSG_HELP_TODO}");
+            println!("{MSG_HELP_NOTE}");
+            println!("{MSG_HELP_REMIND}");
+        }
+        Command::Help(HelpCommand::Todo) => {
+            println!("{MSG_HELP_TODO}");
+        }
+        Command::Help(HelpCommand::Note) => {
+            println!("{MSG_HELP_NOTE}");
+        }
+        Command::Help(HelpCommand::Remind) => {
+            println!("{MSG_HELP_REMIND}");
+        }
         Command::Todo(TodoCommand::New { txt }) => {
             let todo_file = file_structure.todo_file();
             todo_file.append(&txt).map_err(|e| e.to_string())?;
@@ -48,12 +64,7 @@ fn main() -> Result<(), String> {
             let raw_todos = todo_file.read().map_err(|e| e.to_string())?;
             let mut todos = todo::Todos::new();
             todos.extend(raw_todos);
-            let matches: Vec<String> = todos
-                .clone()
-                .iter()
-                .filter(|v| v.contains(&query))
-                .map(|v| v.clone())
-                .collect();
+            let matches: Vec<&String> = todos.iter().filter(|v| v.contains(&query)).collect();
             println!("Matched the following TODOs based on your argument, confirm? [y/n]");
             for v in matches {
                 println!("{v}");
