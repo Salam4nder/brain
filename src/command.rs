@@ -1,4 +1,4 @@
-use std::fmt::Display;
+use std::ffi::{OsStr, OsString};
 
 pub const MSG_HELP_ALL: &str = "USAGE: <COMMAND> [SUB COMMAND] [OPTIONS]
 
@@ -29,189 +29,190 @@ pub const MSG_HELP_NOTE: &str = "USAGE: note [SUB COMMAND] [OPTIONS]
 SUB COMMANDS:
 ";
 
-/// Defines a fully parsed CLI command for this program. Built with the [`Builder`].
-pub struct Full {
-    pub root: RootCommand,
-    pub sub: SubCommand,
-    pub arg: String,
+pub fn try_it() {
+    let mut args = std::env::args();
+    let cmd = parse_command_from_args(&mut args).unwrap();
+    dbg!(cmd);
 }
 
-/// Defines a [`RootCommand`] command, parsed from stdin. Only exposed for pattern matching.
+pub fn parse_command_from_args(args: &mut std::env::Args) -> Result<Command, String> {
+    if args.next().is_none() {
+        return Err("HELP".into());
+    }
+    match args.next().as_deref() {
+        Some("todo") => parse_todo_command(args).map(Command::Todo),
+        Some("remind") => parse_remind_command(args).map(Command::Remind),
+        _ => return Err("HELP".into()),
+    }
+}
+
 #[derive(Debug)]
-pub enum RootCommand {
-    Todo,
-    Note,
-    Help,
+pub enum Command {
+    Todo(TodoCommand),
+    Remind(RemindCommand),
 }
 
-impl Display for RootCommand {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            RootCommand::Todo => write!(f, "todo"),
-            RootCommand::Note => write!(f, "note"),
-            RootCommand::Help => write!(f, "help"),
-        }
-    }
-}
-
-impl TryFrom<&str> for RootCommand {
-    type Error = String;
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        match value.as_ref() {
-            "todo" => Ok(RootCommand::Todo),
-            "note" => Ok(RootCommand::Note),
-            "help" => Ok(RootCommand::Help),
-            _ => Err(format!("command '{value}' is unsupported")),
-        }
-    }
-}
-
-/// Defines a valid sub-command, parsed from stdin. Only exposed for pattern matching.
-#[derive(Debug, PartialEq)]
-pub enum SubCommand {
-    ValidTodoCommands(Todo),
-    ValidHelpCommands(Help),
-    ValidNoteCommands(Note),
-}
-
-impl SubCommand {
-    fn from_root(root: &RootCommand, sub: &str) -> Self {
-        match root {
-            RootCommand::Todo => match sub {
-                "" => return Self::ValidTodoCommands(Todo::List),
-                "ls" => return Self::ValidTodoCommands(Todo::List),
-                "rm" => return Self::ValidTodoCommands(Todo::Remove),
-                "clear" => return Self::ValidTodoCommands(Todo::Clear),
-                _ => return Self::ValidTodoCommands(Todo::New(sub.to_string())),
-            },
-            RootCommand::Note => match sub {
-                _ => Self::ValidHelpCommands(Help::Note),
-            },
-            RootCommand::Help => match sub {
-                "todo" => return Self::ValidHelpCommands(Help::Todo),
-                "note" => return Self::ValidHelpCommands(Help::Note),
-                "" => return Self::ValidHelpCommands(Help::Empty),
-                _ => return Self::ValidHelpCommands(Help::Empty),
-            },
-        }
-    }
-
-    fn has_argument(&self) -> bool {
-        match self {
-            SubCommand::ValidTodoCommands(Todo::Remove) => true,
-            _ => false,
-        }
-    }
-}
-
-#[derive(Debug, PartialEq)]
-pub enum Todo {
-    New(String),
+#[derive(Debug)]
+pub enum TodoCommand {
+    New { txt: String },
     List,
     Clear,
-    Remove,
+    Remove { query: String },
 }
 
-#[derive(Debug, PartialEq)]
-pub enum Help {
-    Empty,
-    Todo,
-    Note,
-}
-
-#[derive(Debug, PartialEq)]
-pub enum Note {
-    Empty,
-}
-
-impl Display for SubCommand {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SubCommand::ValidTodoCommands(Todo::New(_)) => write!(f, "new"),
-            SubCommand::ValidTodoCommands(Todo::List) => write!(f, "ls"),
-            SubCommand::ValidTodoCommands(Todo::Clear) => write!(f, "clear"),
-            SubCommand::ValidTodoCommands(Todo::Remove) => write!(f, "rm"),
-
-            SubCommand::ValidNoteCommands(Note::Empty) => write!(f, "<empty>"),
-
-            SubCommand::ValidHelpCommands(Help::Empty) => write!(f, "<empty"),
-            SubCommand::ValidHelpCommands(Help::Todo) => write!(f, "todo"),
-            SubCommand::ValidHelpCommands(Help::Note) => write!(f, "note"),
-        }
-    }
-}
-
-/// Error that is returned if we fail to build a [`Full`] through [`Builder`].
 #[derive(Debug)]
-pub enum BuilderError {
-    ParsingRootCommand(String),
-    MissingArgument(String),
+pub enum RemindCommand {
+    Timed { title: String, delay_secs: u64 },
+    Static { title: String, delay_secs: u64 },
 }
 
-impl Display for BuilderError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            BuilderError::ParsingRootCommand(s) => write!(f, "parsing root command, {s}"),
-            BuilderError::MissingArgument(s) => write!(f, "{s} expects and argument"),
-        }
-    }
-}
+fn parse_todo_command<I>(args: I) -> Result<TodoCommand, String>
+where
+    I: IntoIterator<Item = String>,
+{
+    let mut iter = args.into_iter();
+    let first = match iter.next() {
+        None => return Ok(TodoCommand::List),
+        Some(v) => v,
+    };
 
-impl std::error::Error for BuilderError {}
-
-/// Builder used to build a [`Full`]lly parsed CLI command.
-pub struct Builder<'a> {
-    root: &'a str,
-    sub: &'a str,
-    arg: &'a str,
-}
-
-impl<'a> Builder<'a> {
-    /// Returns a minimally viable [`Builder`] that will build into the [`RootCommand::Help`] command.
-    pub fn new() -> Self {
-        Self {
-            root: "help",
-            sub: "",
-            arg: "",
-        }
-    }
-
-    /// Sets the `root` str to be later parsed into a [`RootCommand`].
-    pub fn root(mut self, root: &'a str) -> Builder<'a> {
-        self.root = root;
-        self
-    }
-
-    /// Sets the `sub` str to be later parsed into a [`SubCommand`].
-    pub fn sub(mut self, sub: &'a str) -> Builder<'a> {
-        self.sub = sub;
-        self
-    }
-
-    /// Sets the `arg` str to be later parsed into a [`SubCommand`].
-    pub fn arg(mut self, arg: &'a str) -> Builder<'a> {
-        self.arg = arg;
-        self
-    }
-
-    /// Attempts to consume self to build a [`Full`].
-    ///
-    /// # Errors
-    ///
-    /// Returns [`BuilderError::ParsingRootCommand`] if we can't parse the [`RootCommand`].
-    pub fn build(self) -> Result<Full, BuilderError> {
-        let root = RootCommand::try_from(self.root)
-            .map_err(|e| BuilderError::ParsingRootCommand(e.to_string()))?;
-        let sub = SubCommand::from_root(&root, self.sub);
-        let arg = if sub.has_argument() {
-            if self.arg.is_empty() {
-                return Err(BuilderError::MissingArgument(sub.to_string()));
+    match first.to_ascii_lowercase().as_str() {
+        "ls" => return Ok(TodoCommand::List),
+        "rm" => {
+            let query = iter.next().ok_or("`rm` needs an argument")?;
+            if iter.next().is_some() {
+                return Err("`rm` takes only one argument".into());
             }
-            self.arg.to_string()
-        } else {
-            String::new()
-        };
+            return Ok(TodoCommand::Remove { query });
+        }
+        "clear" => {
+            if iter.next().is_some() {
+                return Err("`clear` takes no arguments".into());
+            }
+            return Ok(TodoCommand::Clear);
+        }
+        txt => {
+            if iter.next().is_some() {
+                return Err("`todo <new_todo>` takes only one argument".into());
+            }
+            let txt = txt.into();
+            return Ok(TodoCommand::New { txt });
+        }
+    }
+}
 
-        Ok(Full { root, sub, arg })
+fn parse_remind_command(args: impl IntoIterator<Item = String>) -> Result<RemindCommand, String> {
+    let mut iter = args.into_iter().map(|s| s.to_ascii_lowercase());
+
+    let cmd = iter.next().ok_or("arguments cannot be empty")?;
+    if cmd != "static" && cmd != "timed" {
+        return Err(format!("{cmd} is not a valid command"));
+    }
+
+    let title = iter.next().ok_or("missing reminder title")?;
+
+    let unit = iter
+        .next()
+        .ok_or("missing -m(inutes) or -s(econds) argument")?;
+    let multiplier = match unit.as_str() {
+        "-m" => 60,
+        "-s" => 1,
+        _ => return Err("invalid unit, expected -m or -s".into()),
+    };
+
+    let value = iter
+        .next()
+        .ok_or("missing duration argument")?
+        .parse::<u64>()
+        .map_err(|_| "duration must be a number")?;
+
+    let delay_secs = value * multiplier;
+
+    match cmd.as_str() {
+        "static" => Ok(RemindCommand::Static { title, delay_secs }),
+        "timed" => Ok(RemindCommand::Timed { title, delay_secs }),
+        _ => unreachable!(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_todo_correctly() {
+        let args = [];
+        let cmd = parse_todo_command(args).unwrap();
+
+        let args = ["new_todo"].map(String::from);
+        let cmd = parse_todo_command(args).unwrap();
+
+        let args = ["ls"].map(String::from);
+        let cmd = parse_todo_command(args).unwrap();
+
+        let args = ["clear"].map(String::from);
+        let cmd = parse_todo_command(args).unwrap();
+
+        let args = ["rm", "query"].map(String::from);
+        let cmd = parse_todo_command(args).unwrap();
+
+        let args = ["rm", "one", "two"].map(String::from);
+        let cmd = parse_todo_command(args);
+        assert!(matches!(cmd, Err(_)));
+
+        let args = ["rm"].map(String::from);
+        let cmd = parse_todo_command(args);
+        assert!(matches!(cmd, Err(_)));
+    }
+
+    #[test]
+    fn parses_remind_correctly() {
+        let args = ["static", "dishes", "-m", "50"].map(String::from);
+        let cmd = parse_remind_command(args).unwrap();
+        assert!(matches!(
+            cmd,
+            RemindCommand::Static { title, delay_secs }
+                if title == "dishes" && delay_secs == 50 * 60
+        ));
+
+        let args = ["timed", "read book", "-s", "5"].map(String::from);
+        let cmd = parse_remind_command(args).unwrap();
+        assert!(matches!(
+            cmd,
+            RemindCommand::Timed { title, delay_secs }
+                if title == "read book" && delay_secs == 5
+        ));
+
+        let args = ["incorrect", "read book", "-s", "5"].map(String::from);
+        let cmd = parse_remind_command(args);
+        assert!(matches!(cmd, Err(_)));
+
+        let args = ["timed", "-s", "5"].map(String::from);
+        let cmd = parse_remind_command(args);
+        assert!(matches!(cmd, Err(_)));
+
+        let args = ["timed", "5"].map(String::from);
+        let cmd = parse_remind_command(args);
+        assert!(matches!(cmd, Err(_)));
+
+        let args = ["timed"].map(String::from);
+        let cmd = parse_remind_command(args);
+        assert!(matches!(cmd, Err(_)));
+
+        let args = ["timed", "read book", "5"].map(String::from);
+        let cmd = parse_remind_command(args);
+        assert!(matches!(cmd, Err(_)));
+
+        let args = ["timed", "read book", "-f", "5"].map(String::from);
+        let cmd = parse_remind_command(args);
+        assert!(matches!(cmd, Err(_)));
+
+        let args = ["timed", "read book", "-s"].map(String::from);
+        let cmd = parse_remind_command(args);
+        assert!(matches!(cmd, Err(_)));
+
+        let args = ["timed", "read book", "-s", "nan"].map(String::from);
+        let cmd = parse_remind_command(args);
+        assert!(matches!(cmd, Err(_)));
     }
 }
