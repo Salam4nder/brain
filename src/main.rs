@@ -79,6 +79,24 @@ fn main() -> Result<(), String> {
                 todo_file.write(todos.to_vec()).map_err(|e| e.to_string())?;
             }
         }
+        Command::Remind(RemindCommand::Timed { title, delay_secs }) => {
+            dbg!("timed");
+            remind::remind(remind::RemindParams {
+                title,
+                desc: "This notification was set by the brain application.".to_string(),
+                notification_delay_secs: delay_secs,
+                is_static: false,
+            })?;
+        }
+        Command::Remind(RemindCommand::Static { title, delay_secs }) => {
+            dbg!("static");
+            remind::remind(remind::RemindParams {
+                title,
+                desc: "This notification was set by the brain application.".to_string(),
+                notification_delay_secs: delay_secs,
+                is_static: true,
+            })?;
+        }
         _ => unreachable!(),
     }
 
