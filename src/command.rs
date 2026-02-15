@@ -65,6 +65,7 @@ pub enum NoteCommand {
     },
     Find {
         query: String,
+        case_sensitive: bool,
     },
 }
 
@@ -141,7 +142,23 @@ fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteComm
     };
 
     match first.as_str() {
-        "find" => todo!(),
+        "find" => {
+            let mut case_sensitive = false;
+            let query = iter.next().ok_or("`find` expects an argument")?;
+            if let Some(v) = iter.next().as_deref() {
+                if v == "-c" {
+                    case_sensitive = true;
+                } else {
+                    return Err(
+                        "`find` only expects -c (case insensitive) as the second argument".into(),
+                    );
+                }
+            }
+            Ok(NoteCommand::Find {
+                query,
+                case_sensitive,
+            })
+        }
         "read" => {
             let location = iter.next().ok_or(err_location_msg)?;
             let (directory_name, file_name) = parse_location(&location)?;
