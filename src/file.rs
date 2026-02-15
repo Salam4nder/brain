@@ -127,18 +127,21 @@ pub struct NoteDir {
 impl NoteDir {
     pub fn append(&self, entry: NoteEntry) -> Result<(), Box<dyn std::error::Error>> {
         entry.valid()?;
-        let mut p = PathBuf::from(&self.path);
-        p.push(&entry.directory_name);
-        if !std::fs::exists(&p)? {
-            create_dir(&p)?;
-            println!("Created {}", &p.display());
+
+        let directory_path = PathBuf::from(&self.path).join(&entry.directory_name);
+        if !std::fs::exists(&directory_path)? {
+            create_dir(&directory_path)?;
+            println!("Created {}", &directory_path.display());
         }
-        p.push(&entry.file_name);
-        let file_exists = std::fs::exists(&p)?;
-        let mut file = File::options().append(true).create(true).open(&p)?;
+        let file_path = directory_path.join(&entry.file_name);
+        let file_exists = std::fs::exists(&file_path)?;
+
+        let mut file = File::options().append(true).create(true).open(&file_path)?;
+
         if !file_exists {
-            println!("Created {}", &p.display());
+            println!("Created {}", &file_path.display());
         }
+
         writeln!(&mut file, "{}", entry.note)?;
         Ok(())
     }
@@ -179,14 +182,14 @@ mod tests {
         assert!(fs::exists(&tmp_dir.path).unwrap());
         assert!(
             fs::exists(format!(
-                "{}/{DEFAULT_TODO_DIRECTORY}/{DEFAULT_TODO_FILE}",
+                "{}/{DEFAULT_ROOT_DIRECTORY}/{DEFAULT_TODO_DIRECTORY}/{DEFAULT_TODO_FILE}",
                 &tmp_dir.path.display()
             ))
             .unwrap()
         );
         assert!(
             fs::exists(format!(
-                "{}/{DEFAULT_NOTE_DIRECTORY}",
+                "{}/{DEFAULT_ROOT_DIRECTORY}/{DEFAULT_NOTE_DIRECTORY}",
                 &tmp_dir.path.display()
             ))
             .unwrap()
