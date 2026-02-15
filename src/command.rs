@@ -1,6 +1,3 @@
-use core::error;
-use std::ffi::{OsStr, OsString};
-
 pub const MSG_HELP_TODO: &str = "USAGE: todo [SUB COMMAND]
 SUB COMMANDS:
     <msg>     - Adds <msg> to your TODOs.
@@ -88,7 +85,6 @@ pub fn parse_command_from_args(args: &mut std::env::Args) -> Result<Command, Str
         Some("note") => parse_note_command(args).map(Command::Note),
         Some("remind") => parse_remind_command(args).map(Command::Remind),
         Some(v) => return Err(format!("`{v}` is unsupported")),
-        _ => return Err("unsupported command".into()),
     }
 }
 
