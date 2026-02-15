@@ -2,7 +2,7 @@
 #![allow(unused)]
 mod command;
 mod file;
-mod remind;
+mod notify;
 
 use std::{
     fmt::Debug,
@@ -128,7 +128,7 @@ fn main() -> Result<(), String> {
                 .map_err(|e| e.to_string())?;
         }
         Command::Remind(RemindCommand::Timed { title, delay_secs }) => {
-            remind::remind(remind::RemindParams {
+            notify::remind(notify::RemindParams {
                 title,
                 desc: "This notification will expire in 10 seconds".into(),
                 notification_delay_secs: delay_secs,
@@ -136,7 +136,7 @@ fn main() -> Result<(), String> {
             })?;
         }
         Command::Remind(RemindCommand::Static { title, delay_secs }) => {
-            remind::remind(remind::RemindParams {
+            notify::remind(notify::RemindParams {
                 title,
                 desc: "This notification has to be acknowledged.".into(),
                 notification_delay_secs: delay_secs,
