@@ -121,6 +121,15 @@ fn main() -> Result<(), String> {
                     }
                 })?;
         }
+        Command::Note(NoteCommand::Find {
+            query,
+            case_sensitive,
+        }) => {
+            file_structure
+                .note_dir()
+                .find(&query, case_sensitive, &mut std::io::stdout())
+                .map_err(|e| e.to_string())?;
+        }
         Command::Remind(RemindCommand::Timed { title, delay_secs }) => {
             remind::remind(remind::RemindParams {
                 title,
