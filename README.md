@@ -12,6 +12,16 @@ Second brain services that live in your terminal.
 
 ![todo demo](assets/todo.gif)
 
+### remind
+
+`remind` needs `notify-send` to work!
+
+```bash
+brain remind static 'Do the dishes!' -m 5
+
+brain remind timed 'Take out the trash' -s 15
+```
+
 ```bash
 USAGE: todo [SUB COMMAND]
 
