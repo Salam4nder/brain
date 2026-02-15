@@ -4,7 +4,7 @@ use std::{
     path::PathBuf,
 };
 
-pub const DEFAULT_ROOT_DIRECTORY: &str = ".brain";
+const DEFAULT_ROOT_DIRECTORY: &str = ".brain";
 const DEFAULT_NOTE_DIRECTORY: &str = "note";
 const DEFAULT_TODO_DIRECTORY: &str = "todo";
 const DEFAULT_TODO_FILE: &str = "todo.txt";
@@ -23,10 +23,8 @@ impl Structure {
     ///
     /// [`std::io::Error`] is returned if we can't create any of the necessary directories.
     pub fn try_new(root_path: &PathBuf) -> Result<Self, std::io::Error> {
-        // TODO: Don't unwrap.
-        let home = std::env::var("HOME").expect("$HOME is set");
-        let mut todo_path = PathBuf::from(&home);
-        todo_path.push(root_path);
+        let mut todo_path = PathBuf::from(&root_path);
+        todo_path.push(DEFAULT_ROOT_DIRECTORY);
         todo_path.push(DEFAULT_TODO_DIRECTORY);
         create_dir_all(&todo_path)?;
         todo_path.push(DEFAULT_TODO_FILE);
@@ -35,8 +33,8 @@ impl Structure {
             println!("Created {}", &todo_path.display());
         };
 
-        let mut notes_path = PathBuf::from(home);
-        notes_path.push(root_path);
+        let mut notes_path = PathBuf::from(&root_path);
+        notes_path.push(DEFAULT_ROOT_DIRECTORY);
         notes_path.push(DEFAULT_NOTE_DIRECTORY);
         let exists = std::fs::exists(&notes_path)?;
         create_dir_all(&notes_path)?;
@@ -71,6 +69,11 @@ pub struct TodoFile {
 }
 
 impl TodoFile {
+    /// Read the TODOs.
+    ///
+    /// # Errors
+    ///
+    /// [`std::io::Error`] if we can't open the file.
     pub fn read(&self) -> Result<Vec<String>, std::io::Error> {
         let file = File::open(&self.path)?;
         let reader = BufReader::new(file);
@@ -170,7 +173,7 @@ mod tests {
     }
 
     #[test]
-    fn test_initialisation() {
+    fn initialisation() {
         let tmp_dir = tmp_dir();
         Structure::try_new(&tmp_dir.path).unwrap();
         assert!(fs::exists(&tmp_dir.path).unwrap());
