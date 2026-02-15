@@ -62,11 +62,12 @@ pub fn parse_command_from_args(args: &mut std::env::Args) -> Result<Command, Str
         return Err("args empty".into());
     }
     match args.next().as_deref() {
-        Some("todo") => parse_todo_command(args).map(Command::Todo),
+        None => parse_help_command(args).map(Command::Help),
         Some("help") => parse_help_command(args).map(Command::Help),
+        Some("todo") => parse_todo_command(args).map(Command::Todo),
         Some("remind") => parse_remind_command(args).map(Command::Remind),
         Some(v) => return Err(format!("`{v}` is unsupported")),
-        _ => return Err("no command given".into()),
+        _ => return Err("unsupported command".into()),
     }
 }
 

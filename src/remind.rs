@@ -11,7 +11,6 @@ pub fn remind(params: RemindParams) -> Result<(), String> {
     if !notify_send_is_installed() {
         return Err("The `remind` command requires `notify-send` to be installed.".into());
     }
-    dbg!("hello");
 
     let delay = params.notification_delay_secs.to_string();
     let notify_cmd = if params.is_static {

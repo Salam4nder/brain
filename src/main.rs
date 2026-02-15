@@ -80,7 +80,6 @@ fn main() -> Result<(), String> {
             }
         }
         Command::Remind(RemindCommand::Timed { title, delay_secs }) => {
-            dbg!("timed");
             remind::remind(remind::RemindParams {
                 title,
                 desc: "This notification was set by the brain application.".to_string(),
@@ -89,7 +88,6 @@ fn main() -> Result<(), String> {
             })?;
         }
         Command::Remind(RemindCommand::Static { title, delay_secs }) => {
-            dbg!("static");
             remind::remind(remind::RemindParams {
                 title,
                 desc: "This notification was set by the brain application.".to_string(),

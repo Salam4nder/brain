@@ -32,15 +32,16 @@ impl Structure {
         todo_path.push(DEFAULT_TODO_FILE);
         if !std::fs::exists(&todo_path)? {
             File::create_new(&todo_path)?;
-            println!("Created ~{}", &todo_path.display());
+            println!("Created {}", &todo_path.display());
         };
 
         let mut notes_path = PathBuf::from(home);
         notes_path.push(root_path);
         notes_path.push(DEFAULT_NOTE_DIRECTORY);
+        let exists = std::fs::exists(&notes_path)?;
         create_dir_all(&notes_path)?;
-        if !std::fs::exists(&notes_path)? {
-            println!("Created ~{}", &notes_path.display());
+        if !exists {
+            println!("Created {}", &notes_path.display());
         }
         let root_path = root_path.clone();
 
