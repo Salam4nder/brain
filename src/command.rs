@@ -97,12 +97,11 @@ pub fn parse_command_from_args(args: &mut std::env::Args) -> Result<Command, Str
         return Err("args empty".into());
     }
     match args.next().as_deref() {
-        None => parse_help_command(args).map(Command::Help),
-        Some("help") => parse_help_command(args).map(Command::Help),
+        None | Some("help") => parse_help_command(args).map(Command::Help),
         Some("todo") => parse_todo_command(args).map(Command::Todo),
         Some("note") => parse_note_command(args).map(Command::Note),
         Some("remind") => parse_remind_command(args).map(Command::Remind),
-        Some(v) => return Err(format!("`{v}` is unsupported")),
+        Some(v) => Err(format!("`{v}` is unsupported")),
     }
 }
 
@@ -111,32 +110,32 @@ where
     I: IntoIterator<Item = String>,
 {
     let mut iter = args.into_iter();
-    let first = match iter.next() {
-        None => return Ok(TodoCommand::List),
-        Some(v) => v,
+
+    let Some(first) = iter.next() else {
+        return Ok(TodoCommand::List);
     };
 
     match first.to_ascii_lowercase().as_str() {
-        "ls" => return Ok(TodoCommand::List),
+        "ls" => Ok(TodoCommand::List),
         "rm" => {
             let query = iter.next().ok_or("`rm` needs an argument")?;
             if iter.next().is_some() {
                 return Err("`rm` takes only one argument".into());
             }
-            return Ok(TodoCommand::Remove { query });
+            Ok(TodoCommand::Remove { query })
         }
         "clear" => {
             if iter.next().is_some() {
                 return Err("`clear` takes no arguments".into());
             }
-            return Ok(TodoCommand::Clear);
+            Ok(TodoCommand::Clear)
         }
         txt => {
             if iter.next().is_some() {
                 return Err("`todo <new_todo>` takes no arguments".into());
             }
             let txt = txt.into();
-            return Ok(TodoCommand::New { txt });
+            Ok(TodoCommand::New { txt })
         }
     }
 }
@@ -147,7 +146,7 @@ fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteComm
     let first = iter.next().ok_or("`note` takes 1 argument")?;
 
     let parse_location = |location: &str| -> Result<(String, String), String> {
-        let (directory_name, file_name) = location.split_once("/").ok_or(err_location_msg)?;
+        let (directory_name, file_name) = location.split_once('/').ok_or(err_location_msg)?;
         if directory_name.is_empty() || file_name.is_empty() {
             return Err(err_location_msg.into());
         }
@@ -192,11 +191,11 @@ fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteComm
             if iter.next().is_some() {
                 return Err("a new `note` only takes one argument as a note line".into());
             }
-            return Ok(NoteCommand::New {
+            Ok(NoteCommand::New {
                 note,
-                file_name: file_name.into(),
-                directory_name: directory_name.into(),
-            });
+                file_name,
+                directory_name,
+            })
         }
     }
 }
@@ -238,9 +237,8 @@ fn parse_remind_command(args: impl IntoIterator<Item = String>) -> Result<Remind
 
 fn parse_help_command(args: impl IntoIterator<Item = String>) -> Result<HelpCommand, String> {
     let mut iter = args.into_iter().map(|s| s.to_ascii_lowercase());
-    let first = match iter.next() {
-        None => return Ok(HelpCommand::All),
-        Some(v) => v,
+    let Some(first) = iter.next() else {
+        return Ok(HelpCommand::All);
     };
 
     let cmd = match first.to_ascii_lowercase().as_str() {
@@ -279,11 +277,11 @@ mod tests {
 
         let args = ["rm", "one", "two"].map(String::from);
         let cmd = parse_todo_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["rm"].map(String::from);
         let cmd = parse_todo_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
     }
 
     #[test]
@@ -296,47 +294,47 @@ mod tests {
 
         let args = [];
         let cmd = parse_note_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["songs/music.txt"].map(String::from);
         let cmd = parse_note_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["songs", "new_note"].map(String::from);
         let cmd = parse_note_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["songs/", "new_note"].map(String::from);
         let cmd = parse_note_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["/music.txt", "new_note"].map(String::from);
         let cmd = parse_note_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["songs/music.txt", "new_note", "another_one"].map(String::from);
         let cmd = parse_note_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["read", "/music.txt"].map(String::from);
         let cmd = parse_note_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["read", "songs/"].map(String::from);
         let cmd = parse_note_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["read", "/"].map(String::from);
         let cmd = parse_note_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["read"].map(String::from);
         let cmd = parse_note_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["read", "songs/music.txt", "one_more"].map(String::from);
         let cmd = parse_note_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
     }
 
     #[test]
@@ -359,38 +357,38 @@ mod tests {
 
         let args = ["incorrect", "read book", "-s", "5"].map(String::from);
         let cmd = parse_remind_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["timed", "-s", "5"].map(String::from);
         let cmd = parse_remind_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["timed", "5"].map(String::from);
         let cmd = parse_remind_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["timed"].map(String::from);
         let cmd = parse_remind_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["timed", "read book", "5"].map(String::from);
         let cmd = parse_remind_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["timed", "read book", "-f", "5"].map(String::from);
         let cmd = parse_remind_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["timed", "read book", "-s"].map(String::from);
         let cmd = parse_remind_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = ["timed", "read book", "-s", "nan"].map(String::from);
         let cmd = parse_remind_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
 
         let args = [];
         let cmd = parse_remind_command(args);
-        assert!(matches!(cmd, Err(_)));
+        assert!(cmd.is_err());
     }
 }
