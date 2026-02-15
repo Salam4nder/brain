@@ -1,5 +1,5 @@
 use std::{
-    fs::{File, OpenOptions, create_dir_all},
+    fs::{File, OpenOptions, create_dir, create_dir_all},
     io::{BufRead, BufReader, Write},
     path::PathBuf,
 };
@@ -57,9 +57,15 @@ impl Structure {
             path: self.todo_path.clone(),
         }
     }
+
+    pub fn note_dir(&self) -> NoteDir {
+        NoteDir {
+            path: self.notes_path.clone(),
+        }
+    }
 }
 
-/// Defines operations done on the todo folder.
+/// Path to the todo file.
 pub struct TodoFile {
     path: PathBuf,
 }
@@ -88,48 +94,147 @@ impl TodoFile {
     }
 }
 
+// Defines a [`NoteEntry`] in a specified location.
+pub struct NoteEntry {
+    line: String,
+    dir_name: String,
+    file_name: String,
+}
+
+impl NoteEntry {
+    fn valid(&self) -> Result<(), &'static str> {
+        if self.line.is_empty() {
+            return Err("note line is empty");
+        }
+        if self.dir_name.is_empty() {
+            return Err("note location directory name is empty");
+        }
+        if self.file_name.is_empty() {
+            return Err("note location file name is empty");
+        }
+        Ok(())
+    }
+}
+
+/// Path to the note directory.
+pub struct NoteDir {
+    path: PathBuf,
+}
+
+impl NoteDir {
+    pub fn append_to(&self, entry: NoteEntry) -> Result<(), Box<dyn std::error::Error>> {
+        entry.valid()?;
+        let mut p = PathBuf::from(&self.path);
+        p.push(&entry.dir_name);
+        if !std::fs::exists(&p)? {
+            create_dir(&p)?;
+            println!("Created {}", &p.display());
+        }
+        p.push(&entry.file_name);
+        let file_exists = std::fs::exists(&p)?;
+        let mut file = File::options().append(true).create(true).open(&p)?;
+        if !file_exists {
+            println!("Created {}", &p.display());
+        }
+        writeln!(&mut file, "{}", entry.line)?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use rand::prelude::*;
     use std::{fs, path::PathBuf};
 
-    fn tmp_dir() -> PathBuf {
+    struct TmpDir {
+        path: PathBuf,
+    }
+
+    impl Drop for TmpDir {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.path).expect("cleaning up tmp dir in file tests")
+        }
+    }
+
+    fn tmp_dir() -> TmpDir {
         let rand_string: String = rand::rng()
             .sample_iter(&rand::distr::Alphanumeric)
             .take(24)
             .map(char::from)
             .collect();
 
-        let mut tmp = PathBuf::from(std::env::temp_dir());
-        tmp.push(rand_string);
-        tmp
+        let mut path = PathBuf::from(std::env::temp_dir());
+        path.push(rand_string);
+        TmpDir { path }
     }
 
     #[test]
     fn test_initialisation() {
         let tmp_dir = tmp_dir();
-        Structure::try_new(&tmp_dir).unwrap();
-        assert!(fs::exists(&tmp_dir).unwrap());
+        Structure::try_new(&tmp_dir.path).unwrap();
+        assert!(fs::exists(&tmp_dir.path).unwrap());
         assert!(
             fs::exists(format!(
                 "{}/{DEFAULT_TODO_DIRECTORY}/{DEFAULT_TODO_FILE}",
-                &tmp_dir.display()
+                &tmp_dir.path.display()
             ))
             .unwrap()
         );
-        assert!(fs::exists(format!("{}/{DEFAULT_NOTE_DIRECTORY}", &tmp_dir.display())).unwrap());
+        assert!(
+            fs::exists(format!(
+                "{}/{DEFAULT_NOTE_DIRECTORY}",
+                &tmp_dir.path.display()
+            ))
+            .unwrap()
+        );
     }
 
     #[test]
     fn todo_file_read_write() {
         let tmp_dir = tmp_dir();
-        let fs = Structure::try_new(&tmp_dir).unwrap();
+        let fs = Structure::try_new(&tmp_dir.path).unwrap();
         let todo_file = fs.todo_file();
         todo_file.append("one").unwrap();
         todo_file.append("two").unwrap();
         todo_file.append("three").unwrap();
         let todos = todo_file.read().unwrap();
         assert_eq!(todos.len(), 3);
+    }
+
+    #[test]
+    fn note_append() {
+        let tmp_dir = tmp_dir();
+        let fs = Structure::try_new(&tmp_dir.path).unwrap();
+        let note_dir = fs.note_dir();
+
+        note_dir
+            .append_to(NoteEntry {
+                line: "burial - comafields".to_string(),
+                dir_name: "music".to_string(),
+                file_name: "songs.txt".to_string(),
+            })
+            .unwrap();
+
+        let res = note_dir.append_to(NoteEntry {
+            line: "burial - comafields".to_string(),
+            dir_name: "".to_string(),
+            file_name: "songs.txt".to_string(),
+        });
+        assert!(matches!(res, Err(_)));
+
+        let res = note_dir.append_to(NoteEntry {
+            line: "burial - comafields".to_string(),
+            dir_name: "research".to_string(),
+            file_name: "".to_string(),
+        });
+        assert!(matches!(res, Err(_)));
+
+        let res = note_dir.append_to(NoteEntry {
+            line: "".to_string(),
+            dir_name: "research".to_string(),
+            file_name: "file.md".to_string(),
+        });
+        assert!(matches!(res, Err(_)));
     }
 }
