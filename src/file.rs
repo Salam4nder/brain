@@ -94,19 +94,19 @@ impl TodoFile {
     }
 }
 
-// Defines a [`NoteEntry`] in a specified location.
+/// Defines a [`NoteEntry`] in a specified location.
 pub struct NoteEntry {
-    line: String,
-    dir_name: String,
-    file_name: String,
+    pub note: String,
+    pub file_name: String,
+    pub directory_name: String,
 }
 
 impl NoteEntry {
     fn valid(&self) -> Result<(), &'static str> {
-        if self.line.is_empty() {
+        if self.note.is_empty() {
             return Err("note line is empty");
         }
-        if self.dir_name.is_empty() {
+        if self.directory_name.is_empty() {
             return Err("note location directory name is empty");
         }
         if self.file_name.is_empty() {
@@ -122,10 +122,10 @@ pub struct NoteDir {
 }
 
 impl NoteDir {
-    pub fn append_to(&self, entry: NoteEntry) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn append(&self, entry: NoteEntry) -> Result<(), Box<dyn std::error::Error>> {
         entry.valid()?;
         let mut p = PathBuf::from(&self.path);
-        p.push(&entry.dir_name);
+        p.push(&entry.directory_name);
         if !std::fs::exists(&p)? {
             create_dir(&p)?;
             println!("Created {}", &p.display());
@@ -136,7 +136,7 @@ impl NoteDir {
         if !file_exists {
             println!("Created {}", &p.display());
         }
-        writeln!(&mut file, "{}", entry.line)?;
+        writeln!(&mut file, "{}", entry.note)?;
         Ok(())
     }
 }
@@ -209,30 +209,30 @@ mod tests {
         let note_dir = fs.note_dir();
 
         note_dir
-            .append_to(NoteEntry {
-                line: "burial - comafields".to_string(),
-                dir_name: "music".to_string(),
+            .append(NoteEntry {
+                note: "burial - comafields".to_string(),
+                directory_name: "music".to_string(),
                 file_name: "songs.txt".to_string(),
             })
             .unwrap();
 
-        let res = note_dir.append_to(NoteEntry {
-            line: "burial - comafields".to_string(),
-            dir_name: "".to_string(),
+        let res = note_dir.append(NoteEntry {
+            note: "burial - comafields".to_string(),
+            directory_name: "".to_string(),
             file_name: "songs.txt".to_string(),
         });
         assert!(matches!(res, Err(_)));
 
-        let res = note_dir.append_to(NoteEntry {
-            line: "burial - comafields".to_string(),
-            dir_name: "research".to_string(),
+        let res = note_dir.append(NoteEntry {
+            note: "burial - comafields".to_string(),
+            directory_name: "research".to_string(),
             file_name: "".to_string(),
         });
         assert!(matches!(res, Err(_)));
 
-        let res = note_dir.append_to(NoteEntry {
-            line: "".to_string(),
-            dir_name: "research".to_string(),
+        let res = note_dir.append(NoteEntry {
+            note: "".to_string(),
+            directory_name: "research".to_string(),
             file_name: "file.md".to_string(),
         });
         assert!(matches!(res, Err(_)));
