@@ -4,6 +4,14 @@ Second brain services that live in your terminal.
 
 ## Commands
 
+### note
+
+![note demo](assets/note.gif)
+
+### todo
+
+![todo demo](assets/todo.gif)
+
 ```bash
 USAGE: todo [SUB COMMAND]
 
