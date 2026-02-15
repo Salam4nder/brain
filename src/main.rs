@@ -1,29 +1,26 @@
 #![allow(dead_code)]
 #![allow(unused)]
-use std::{fmt::Debug, io::BufRead};
+mod command;
+mod file;
+mod remind;
+
+use std::{
+    fmt::Debug,
+    io::{BufRead, BufReader},
+};
 
 use crate::command::{
     Command, HelpCommand, MSG_HELP_NOTE, MSG_HELP_REMIND, MSG_HELP_TODO, NoteCommand,
     RemindCommand, TodoCommand,
 };
 
-mod command;
-mod file;
-mod remind;
-mod todo;
-
-static mut DEBUG: bool = false;
-
 fn main() -> Result<(), String> {
     let mut args = std::env::args();
-    if is_debug_mode() {
-        unsafe { DEBUG = true };
-        if let Some(v) = std::env::args().nth(1)
-            && v == "purge"
-        {
-            purge();
-            std::process::exit(1);
-        }
+    if std::env::args().nth(1).unwrap() == "purge" {
+        let path = std::path::PathBuf::from(std::env::home_dir().unwrap()).join(".brain");
+        dbg!(123);
+        std::fs::remove_dir_all(path);
+        std::process::exit(1);
     }
 
     let home_directory = std::env::home_dir().ok_or("$HOME is not set")?;
@@ -52,10 +49,9 @@ fn main() -> Result<(), String> {
         }
         Command::Todo(TodoCommand::List) => {
             let todo_file = file_structure.todo_file();
-            let raw_todos = todo_file.read().map_err(|e| e.to_string())?;
-            let mut todos = todo::Todos::new();
-            todos.extend(raw_todos);
-            println!("{todos}");
+            let raw_todos = todo_file
+                .read(&mut std::io::stdout())
+                .map_err(|e| e.to_string())?;
         }
         Command::Todo(TodoCommand::Clear) => {
             let todo_file = file_structure.todo_file();
@@ -63,9 +59,10 @@ fn main() -> Result<(), String> {
         }
         Command::Todo(TodoCommand::Remove { query }) => {
             let todo_file = file_structure.todo_file();
-            let raw_todos = todo_file.read().map_err(|e| e.to_string())?;
-            let mut todos = todo::Todos::new();
-            todos.extend(raw_todos);
+            let mut buf: Vec<u8> = vec![];
+            let mut raw_todos = todo_file.read(&mut buf).map_err(|e| e.to_string())?;
+            let content = String::from_utf8(buf).map_err(|e| e.to_string())?;
+            let mut todos: Vec<String> = content.lines().map(ToString::to_string).collect();
             let matches: Vec<&String> = todos.iter().filter(|v| v.contains(&query)).collect();
             println!("Matched the following TODOs based on your argument, confirm? [y/n]");
             for v in matches {
@@ -78,7 +75,7 @@ fn main() -> Result<(), String> {
             let buf = buf.trim();
             if buf == "yes" || buf == "y" {
                 todos.retain(|v| !v.contains(&query));
-                todo_file.write(todos.to_vec()).map_err(|e| e.to_string())?;
+                todo_file.write(todos).map_err(|e| e.to_string())?;
             }
         }
         Command::Note(NoteCommand::New {
@@ -150,19 +147,4 @@ fn main() -> Result<(), String> {
     }
 
     Ok(())
-}
-
-// Helper function used for development.
-fn purge() {
-    let mut path = std::path::PathBuf::from(std::env::var("HOME").expect("$HOME is set"));
-    path.push(".brain");
-    std::fs::remove_dir_all(std::path::PathBuf::from(path)).unwrap()
-}
-
-fn is_debug_mode() -> bool {
-    std::env::var("RUST_LOG")
-        .unwrap_or_default()
-        .to_string()
-        .to_ascii_lowercase()
-        == "debug"
 }
