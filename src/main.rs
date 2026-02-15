@@ -1,9 +1,10 @@
 #![allow(dead_code)]
 #![allow(unused)]
-use std::io::BufRead;
+use std::{fmt::Debug, io::BufRead};
 
 use crate::command::{
-    Command, HelpCommand, MSG_HELP_NOTE, MSG_HELP_REMIND, MSG_HELP_TODO, RemindCommand, TodoCommand,
+    Command, HelpCommand, MSG_HELP_NOTE, MSG_HELP_REMIND, MSG_HELP_TODO, NoteCommand,
+    RemindCommand, TodoCommand,
 };
 
 mod command;
@@ -79,10 +80,24 @@ fn main() -> Result<(), String> {
                 todo_file.write(todos.to_vec()).map_err(|e| e.to_string())?;
             }
         }
+        Command::Note(NoteCommand::New {
+            note,
+            file_name,
+            directory_name,
+        }) => {
+            let note_dir = file_structure.note_dir();
+            note_dir
+                .append(file::NoteEntry {
+                    note,
+                    file_name,
+                    directory_name,
+                })
+                .map_err(|e| e.to_string())?;
+        }
         Command::Remind(RemindCommand::Timed { title, delay_secs }) => {
             remind::remind(remind::RemindParams {
                 title,
-                desc: "This notification was set by the brain application.".to_string(),
+                desc: "This notification will expire in 10 seconds".into(),
                 notification_delay_secs: delay_secs,
                 is_static: false,
             })?;
@@ -90,7 +105,7 @@ fn main() -> Result<(), String> {
         Command::Remind(RemindCommand::Static { title, delay_secs }) => {
             remind::remind(remind::RemindParams {
                 title,
-                desc: "This notification was set by the brain application.".to_string(),
+                desc: "This notification has to be acknowledged.".into(),
                 notification_delay_secs: delay_secs,
                 is_static: true,
             })?;
