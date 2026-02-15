@@ -77,10 +77,10 @@ impl TodoFile {
     /// # Errors
     ///
     /// [`std::io::Error`] if we can't open the file.
-    pub fn read(&self) -> Result<Vec<String>, std::io::Error> {
-        let file = File::open(&self.path)?;
-        let reader = BufReader::new(file);
-        reader.lines().collect()
+    pub fn read(&self, buf: &mut dyn std::io::Write) -> Result<(), std::io::Error> {
+        let mut file = File::open(&self.path)?;
+        std::io::copy(&mut file, buf);
+        Ok(())
     }
 
     /// Write `todos` to the [`TodoFile`].
@@ -332,7 +332,13 @@ mod tests {
         todo_file.append("one").unwrap();
         todo_file.append("two").unwrap();
         todo_file.append("three").unwrap();
-        let todos = todo_file.read().unwrap();
+        let mut buf = vec![];
+        todo_file.read(&mut buf).unwrap();
+        let todos: Vec<String> = String::from_utf8(buf)
+            .unwrap()
+            .lines()
+            .map(ToString::to_string)
+            .collect();
         assert_eq!(todos.len(), 3);
     }
 
