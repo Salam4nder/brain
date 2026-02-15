@@ -214,6 +214,65 @@ impl NoteDir {
         std::io::copy(&mut f, buf)?;
         Ok(())
     }
+
+    /// Finds lines in the note directory that matches `query` and writes them to `buf`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `query` is empty
+    pub fn find(
+        &self,
+        query: &str,
+        case_sensitive: bool,
+        buf: &mut dyn Write,
+    ) -> Result<(), String> {
+        if query.is_empty() {
+            return Err("query is empty".into());
+        }
+
+        let mut found = vec![];
+        let path = PathBuf::from(&self.path);
+
+        Self::walk(&path, &query, case_sensitive, &mut found);
+        let mut reader = std::io::Cursor::new(found.join("\n"));
+        std::io::copy(&mut reader, buf);
+        Ok(())
+    }
+
+    /// Recursively walks all directories and their files in notes
+    /// to find notes that match `query`.
+    fn walk(
+        path: &std::path::Path,
+        query: &str,
+        case_sensitive: bool,
+        out: &mut Vec<String>,
+    ) -> Result<(), std::io::Error> {
+        if path.is_dir() {
+            for dir in std::fs::read_dir(&path)? {
+                let dir = dir?;
+                let path = dir.path();
+                if path.is_dir() {
+                    Self::walk(&path, query, case_sensitive, out)?;
+                } else {
+                    let mut buf = std::fs::read_to_string(&path)?;
+                    let found: Vec<String> = buf
+                        .lines()
+                        .filter(|v| {
+                            if case_sensitive {
+                                v.contains(query)
+                            } else {
+                                v.to_ascii_lowercase()
+                                    .contains(query.to_ascii_lowercase().as_str())
+                            }
+                        })
+                        .map(ToString::to_string)
+                        .collect();
+                    out.extend(found);
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -353,5 +412,43 @@ mod tests {
         let res = note_dir.read(invalid_location, &mut buf.as_mut_slice());
         let err = res.err().unwrap().downcast::<std::io::Error>().unwrap();
         assert!(matches!(err.kind(), std::io::ErrorKind::NotFound));
+    }
+
+    #[test]
+    fn note_find() {
+        let tmp_dir = tmp_dir();
+        let fs = Structure::try_new(&tmp_dir.path).unwrap();
+        let note_dir = fs.note_dir();
+
+        note_dir
+            .append(NoteEntry {
+                note: "burial - comafields".into(),
+                location: NoteLocation {
+                    file_name: "songs.txt".into(),
+                    directory_name: "music".into(),
+                },
+            })
+            .unwrap();
+
+        note_dir
+            .append(NoteEntry {
+                note: "how coma affects the relatives".into(),
+                location: NoteLocation {
+                    file_name: "dying.txt".into(),
+                    directory_name: "health".into(),
+                },
+            })
+            .unwrap();
+
+        let mut buf = [0u8; 1024];
+        note_dir
+            .find("coma", false, &mut buf.as_mut_slice())
+            .unwrap();
+        let buf = std::str::from_utf8(&buf).unwrap();
+        assert!(buf.contains("coma"));
+
+        let mut buf = [0u8; 1024];
+        let res = note_dir.find("", false, &mut buf.as_mut_slice());
+        assert!(matches!(res, Err(_)));
     }
 }
