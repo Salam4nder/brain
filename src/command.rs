@@ -1,3 +1,4 @@
+use core::error;
 use std::ffi::{OsStr, OsString};
 
 pub const MSG_HELP_TODO: &str = "USAGE: todo [SUB COMMAND]
@@ -55,6 +56,10 @@ pub enum RemindCommand {
 pub enum NoteCommand {
     New {
         note: String,
+        file_name: String,
+        directory_name: String,
+    },
+    Read {
         file_name: String,
         directory_name: String,
     },
@@ -122,28 +127,40 @@ where
 }
 
 fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteCommand, String> {
+    let err_location_msg = "`note` expects a location, e.g: `music/songs.txt`";
     let mut iter = args.into_iter();
     let first = iter.next().ok_or("`note` takes 1 argument")?;
 
+    let parse_location = |location: &str| -> Result<(String, String), String> {
+        let (directory_name, file_name) = location.split_once("/").ok_or(err_location_msg)?;
+        if directory_name.is_empty() || file_name.is_empty() {
+            return Err(err_location_msg.into());
+        }
+
+        Ok((directory_name.into(), file_name.into()))
+    };
+
     match first.as_str() {
         "find" => todo!(),
-        "read" => todo!(),
-        location => {
-            let (directory_name, file_name) = location
-                .split_once("/")
-                .ok_or("a new `note` expects a location, e.g: `music/songs.txt`")?;
-            if directory_name.is_empty() || file_name.is_empty() {
-                return Err("`note` expects a location, e.g: `music/songs.txt`".into());
+        "read" => {
+            let location = iter.next().ok_or(err_location_msg)?;
+            let (directory_name, file_name) = parse_location(&location)?;
+            if iter.next().is_some() {
+                return Err("`note` read only takes one argument".into());
             }
-
+            Ok(NoteCommand::Read {
+                file_name,
+                directory_name,
+            })
+        }
+        location => {
+            let (directory_name, file_name) = parse_location(location)?;
             let note = iter
                 .next()
                 .ok_or("a new `note` expects one argument as a note line")?;
-
             if iter.next().is_some() {
                 return Err("a new `note` only takes one argument as a note line".into());
             }
-
             return Ok(NoteCommand::New {
                 note,
                 file_name: file_name.into(),
@@ -244,6 +261,9 @@ mod tests {
         let args = ["songs/music.txt", "new_note"].map(String::from);
         let cmd = parse_note_command(args).unwrap();
 
+        let args = ["read", "songs/music.txt"].map(String::from);
+        let cmd = parse_note_command(args).unwrap();
+
         let args = [];
         let cmd = parse_note_command(args);
         assert!(matches!(cmd, Err(_)));
@@ -265,6 +285,26 @@ mod tests {
         assert!(matches!(cmd, Err(_)));
 
         let args = ["songs/music.txt", "new_note", "another_one"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(matches!(cmd, Err(_)));
+
+        let args = ["read", "/music.txt"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(matches!(cmd, Err(_)));
+
+        let args = ["read", "songs/"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(matches!(cmd, Err(_)));
+
+        let args = ["read", "/"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(matches!(cmd, Err(_)));
+
+        let args = ["read"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(matches!(cmd, Err(_)));
+
+        let args = ["read", "songs/music.txt", "one_more"].map(String::from);
         let cmd = parse_note_command(args);
         assert!(matches!(cmd, Err(_)));
     }
