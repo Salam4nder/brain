@@ -24,9 +24,9 @@ impl Structure {
     ///
     /// [`std::io::Error`] is returned if we can't create any of the necessary directories.
     pub fn try_new(root_path: &PathBuf) -> Result<Self, std::io::Error> {
-        let mut todo_path = PathBuf::from(&root_path);
-        todo_path.push(DEFAULT_ROOT_DIRECTORY);
-        todo_path.push(DEFAULT_TODO_DIRECTORY);
+        let mut todo_path = PathBuf::from(&root_path)
+            .join(DEFAULT_ROOT_DIRECTORY)
+            .join(DEFAULT_TODO_DIRECTORY);
         create_dir_all(&todo_path)?;
         todo_path.push(DEFAULT_TODO_FILE);
         if !std::fs::exists(&todo_path)? {
@@ -34,9 +34,9 @@ impl Structure {
             println!("Created {}", &todo_path.display());
         };
 
-        let mut notes_path = PathBuf::from(&root_path);
-        notes_path.push(DEFAULT_ROOT_DIRECTORY);
-        notes_path.push(DEFAULT_NOTE_DIRECTORY);
+        let mut notes_path = PathBuf::from(&root_path)
+            .join(DEFAULT_ROOT_DIRECTORY)
+            .join(DEFAULT_NOTE_DIRECTORY);
         let exists = std::fs::exists(&notes_path)?;
         create_dir_all(&notes_path)?;
         if !exists {
@@ -139,8 +139,7 @@ impl NoteLocation {
 /// Defines a [`NoteEntry`] in a specified location.
 pub struct NoteEntry {
     pub note: String,
-    pub file_name: String,
-    pub directory_name: String,
+    pub location: NoteLocation,
 }
 
 impl NoteEntry {
@@ -150,18 +149,12 @@ impl NoteEntry {
     ///
     /// Returns an error if:
     /// * `self.note` is empty.
-    /// * `self.file_name` is empty.
-    /// * `self.directory_name` is empty.
+    /// * `self.location.valid()` returns an error.
     fn valid(&self) -> Result<(), &'static str> {
         if self.note.is_empty() {
             return Err("note line is empty");
         }
-        if self.directory_name.is_empty() {
-            return Err("note location directory name is empty");
-        }
-        if self.file_name.is_empty() {
-            return Err("note location file name is empty");
-        }
+        self.location.valid()?;
         Ok(())
     }
 }
@@ -181,12 +174,12 @@ impl NoteDir {
     pub fn append(&self, entry: NoteEntry) -> Result<(), Box<dyn std::error::Error>> {
         entry.valid()?;
 
-        let directory_path = PathBuf::from(&self.path).join(&entry.directory_name);
+        let directory_path = PathBuf::from(&self.path).join(&entry.location.directory_name);
         if !std::fs::exists(&directory_path)? {
             create_dir(&directory_path)?;
             println!("Created {}", &directory_path.display());
         }
-        let file_path = directory_path.join(&entry.file_name);
+        let file_path = directory_path.join(&entry.location.file_name);
         let file_exists = std::fs::exists(&file_path)?;
 
         let mut file = File::options().append(true).create(true).open(&file_path)?;
@@ -288,29 +281,37 @@ mod tests {
         note_dir
             .append(NoteEntry {
                 note: "burial - comafields".to_string(),
-                directory_name: "music".to_string(),
-                file_name: "songs.txt".to_string(),
+                location: NoteLocation {
+                    file_name: "songs.txt".into(),
+                    directory_name: "music".into(),
+                },
             })
             .unwrap();
 
         let res = note_dir.append(NoteEntry {
             note: "burial - comafields".to_string(),
-            directory_name: "".to_string(),
-            file_name: "songs.txt".to_string(),
+            location: NoteLocation {
+                file_name: "songs.txt".into(),
+                directory_name: "".into(),
+            },
         });
         assert!(matches!(res, Err(_)));
 
         let res = note_dir.append(NoteEntry {
             note: "burial - comafields".to_string(),
-            directory_name: "research".to_string(),
-            file_name: "".to_string(),
+            location: NoteLocation {
+                file_name: "".into(),
+                directory_name: "reserach".into(),
+            },
         });
         assert!(matches!(res, Err(_)));
 
         let res = note_dir.append(NoteEntry {
             note: "".to_string(),
-            directory_name: "research".to_string(),
-            file_name: "file.md".to_string(),
+            location: NoteLocation {
+                file_name: "file.md".into(),
+                directory_name: "research".into(),
+            },
         });
         assert!(matches!(res, Err(_)));
     }
