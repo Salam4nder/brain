@@ -7,7 +7,7 @@ pub struct RemindParams {
     pub is_static: bool,
 }
 
-pub fn remind(params: RemindParams) -> Result<(), String> {
+pub fn remind(params: &RemindParams) -> Result<(), String> {
     if !notify_send_is_installed() {
         return Err("The `remind` command requires `notify-send` to be installed.".into());
     }
