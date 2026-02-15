@@ -1,22 +1,40 @@
-pub const MSG_HELP_TODO: &str = "USAGE: todo [SUB COMMAND]
+pub const MSG_HELP_TODO: &str = "
+USAGE: todo [SUB COMMAND]
+
 SUB COMMANDS:
-    <msg>     - Adds <msg> to your TODOs.
-    ls        - List TODOs.
-    rm  [ARG] - Remove one or more TODOs that match ARG.
-    clear     - Clear all TODOs.
+    <msg>    - Adds <msg> to your TODOs.
+    ls       - List TODOs.
+    rm <arg> - Remove one or more TODOs that match ARG.
+    clear    - Clear all TODOs.
 
 EXAMPLES:
     todo
-    todo clean
-    todo rm clean
+    todo vaccuum
+    todo rm vaccuum
     todo clear
 ";
 
-pub const MSG_HELP_NOTE: &str = "USAGE: note [SUB COMMAND] [OPTIONS]
+pub const MSG_HELP_NOTE: &str = "
+USAGE: note <PATH> | [SUB COMMAND] [OPTIONS]
+
 SUB COMMANDS:
+    read <path>            - Read the contents of a note.
+    find <query> [OPTIONS] - Find lines matching <query> in all your notes.
+
+OPTIONS:
+    -c: <query> is case sensitive.
+
+EXAMPLES:
+    note music/songs.txt 'Actress - Turin'
+    note movies/must-see.txt 'Victoria'
+    note read music/songs.txt
+    note find play
+    note find Play -c
 ";
 
-pub const MSG_HELP_REMIND: &str = "USAGE: remind <SUB COMMAND> <title> <unit> <delay>
+pub const MSG_HELP_REMIND: &str = "
+USAGE: remind <SUB COMMAND> <title> <unit> <delay>
+
 SUB COMMANDS:
     timed  - Your reminder notification will disappear in 10 seconds.
     static - Your reminder notification will remain until you manually acknowledge it.
