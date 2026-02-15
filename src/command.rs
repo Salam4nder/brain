@@ -198,7 +198,6 @@ fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteComm
                 directory_name: directory_name.into(),
             });
         }
-        _ => return Err("`note` takes 1 argument".into()),
     }
 }
 
@@ -264,19 +263,19 @@ mod tests {
     #[test]
     fn parses_todo_correctly() {
         let args = [];
-        let cmd = parse_todo_command(args).unwrap();
+        parse_todo_command(args).unwrap();
 
         let args = ["new_todo"].map(String::from);
-        let cmd = parse_todo_command(args).unwrap();
+        parse_todo_command(args).unwrap();
 
         let args = ["ls"].map(String::from);
-        let cmd = parse_todo_command(args).unwrap();
+        parse_todo_command(args).unwrap();
 
         let args = ["clear"].map(String::from);
-        let cmd = parse_todo_command(args).unwrap();
+        parse_todo_command(args).unwrap();
 
         let args = ["rm", "query"].map(String::from);
-        let cmd = parse_todo_command(args).unwrap();
+        parse_todo_command(args).unwrap();
 
         let args = ["rm", "one", "two"].map(String::from);
         let cmd = parse_todo_command(args);
@@ -290,10 +289,10 @@ mod tests {
     #[test]
     fn parses_note_correctly() {
         let args = ["songs/music.txt", "new_note"].map(String::from);
-        let cmd = parse_note_command(args).unwrap();
+        parse_note_command(args).unwrap();
 
         let args = ["read", "songs/music.txt"].map(String::from);
-        let cmd = parse_note_command(args).unwrap();
+        parse_note_command(args).unwrap();
 
         let args = [];
         let cmd = parse_note_command(args);
