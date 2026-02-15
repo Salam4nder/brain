@@ -136,7 +136,6 @@ impl NoteLocation {
     }
 }
 
-// TODO this should take NoteLocation as well.
 /// Defines a [`NoteEntry`] in a specified location.
 pub struct NoteEntry {
     pub note: String,
@@ -292,11 +291,7 @@ mod tests {
     }
 
     fn tmp_dir() -> TmpDir {
-        let rand_string: String = rand::rng()
-            .sample_iter(&rand::distr::Alphanumeric)
-            .take(24)
-            .map(char::from)
-            .collect();
+        let rand_string = crate::random::random_string(24);
 
         let mut path = PathBuf::from(std::env::temp_dir());
         path.push(rand_string);
