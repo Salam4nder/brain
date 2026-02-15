@@ -90,8 +90,10 @@ fn main() -> Result<(), String> {
                 .note_dir()
                 .append(file::NoteEntry {
                     note,
-                    file_name,
-                    directory_name,
+                    location: file::NoteLocation {
+                        file_name,
+                        directory_name,
+                    },
                 })
                 .map_err(|e| e.to_string())?;
         }
