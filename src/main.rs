@@ -1,13 +1,6 @@
-#![allow(dead_code)]
-#![allow(unused)]
 mod command;
 mod file;
 mod notify;
-
-use std::{
-    fmt::Debug,
-    io::{BufRead, BufReader},
-};
 
 use crate::command::{
     Command, HelpCommand, MSG_HELP_NOTE, MSG_HELP_REMIND, MSG_HELP_TODO, NoteCommand,
@@ -16,15 +9,9 @@ use crate::command::{
 
 fn main() -> Result<(), String> {
     let mut args = std::env::args();
-    if std::env::args().nth(1).unwrap() == "purge" {
-        let path = std::path::PathBuf::from(std::env::home_dir().unwrap()).join(".brain");
-        dbg!(123);
-        std::fs::remove_dir_all(path);
-        std::process::exit(1);
-    }
 
     let home_directory = std::env::home_dir().ok_or("$HOME is not set")?;
-    let mut root_path = std::path::PathBuf::from(home_directory);
+    let root_path = std::path::PathBuf::from(home_directory);
     let file_structure = file::Structure::try_new(&root_path).map_err(|e| e.to_string())?;
 
     let cmd = command::parse_command_from_args(&mut args)?;
@@ -49,7 +36,7 @@ fn main() -> Result<(), String> {
         }
         Command::Todo(TodoCommand::List) => {
             let todo_file = file_structure.todo_file();
-            let raw_todos = todo_file
+            todo_file
                 .read(&mut std::io::stdout())
                 .map_err(|e| e.to_string())?;
         }
@@ -60,7 +47,7 @@ fn main() -> Result<(), String> {
         Command::Todo(TodoCommand::Remove { query }) => {
             let todo_file = file_structure.todo_file();
             let mut buf: Vec<u8> = vec![];
-            let mut raw_todos = todo_file.read(&mut buf).map_err(|e| e.to_string())?;
+            todo_file.read(&mut buf).map_err(|e| e.to_string())?;
             let content = String::from_utf8(buf).map_err(|e| e.to_string())?;
             let mut todos: Vec<String> = content.lines().map(ToString::to_string).collect();
             let matches: Vec<&String> = todos.iter().filter(|v| v.contains(&query)).collect();
@@ -69,7 +56,7 @@ fn main() -> Result<(), String> {
                 println!("{v}");
             }
 
-            let mut stdin = std::io::stdin();
+            let stdin = std::io::stdin();
             let mut buf = String::new();
             stdin.read_line(&mut buf).map_err(|e| e.to_string())?;
             let buf = buf.trim();
@@ -143,7 +130,6 @@ fn main() -> Result<(), String> {
                 is_static: true,
             })?;
         }
-        _ => unreachable!(),
     }
 
     Ok(())
