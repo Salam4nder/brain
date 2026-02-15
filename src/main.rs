@@ -25,9 +25,10 @@ fn main() -> Result<(), String> {
             std::process::exit(1);
         }
     }
-    let file_structure =
-        file::Structure::try_new(&std::path::PathBuf::from(file::DEFAULT_ROOT_DIRECTORY))
-            .map_err(|e| e.to_string())?;
+
+    let home_directory = std::env::home_dir().ok_or("$HOME is not set")?;
+    let mut root_path = std::path::PathBuf::from(home_directory);
+    let file_structure = file::Structure::try_new(&root_path).map_err(|e| e.to_string())?;
 
     let cmd = command::parse_command_from_args(&mut args)?;
     match cmd {
@@ -119,7 +120,7 @@ fn main() -> Result<(), String> {
 // Helper function used for development.
 fn purge() {
     let mut path = std::path::PathBuf::from(std::env::var("HOME").expect("$HOME is set"));
-    path.push(file::DEFAULT_ROOT_DIRECTORY);
+    path.push(".brain");
     std::fs::remove_dir_all(std::path::PathBuf::from(path)).unwrap()
 }
 
