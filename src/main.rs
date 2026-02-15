@@ -7,12 +7,12 @@ use crate::command::{
     RemindCommand, TodoCommand,
 };
 
+#[allow(clippy::too_many_lines)] // TODO: Handlers?
 fn main() -> Result<(), String> {
     let mut args = std::env::args();
 
     let home_directory = std::env::home_dir().ok_or("$HOME is not set")?;
-    let root_path = std::path::PathBuf::from(home_directory);
-    let file_structure = file::Structure::try_new(&root_path).map_err(|e| e.to_string())?;
+    let file_structure = file::Structure::try_new(&home_directory).map_err(|e| e.to_string())?;
 
     let cmd = command::parse_command_from_args(&mut args)?;
     match cmd {
@@ -42,7 +42,7 @@ fn main() -> Result<(), String> {
         }
         Command::Todo(TodoCommand::Clear) => {
             let todo_file = file_structure.todo_file();
-            todo_file.write(vec![]).map_err(|e| e.to_string())?;
+            todo_file.write(&[]).map_err(|e| e.to_string())?;
         }
         Command::Todo(TodoCommand::Remove { query }) => {
             let todo_file = file_structure.todo_file();
@@ -62,7 +62,7 @@ fn main() -> Result<(), String> {
             let buf = buf.trim();
             if buf == "yes" || buf == "y" {
                 todos.retain(|v| !v.contains(&query));
-                todo_file.write(todos).map_err(|e| e.to_string())?;
+                todo_file.write(&todos).map_err(|e| e.to_string())?;
             }
         }
         Command::Note(NoteCommand::New {
@@ -72,7 +72,7 @@ fn main() -> Result<(), String> {
         }) => {
             file_structure
                 .note_dir()
-                .append(file::NoteEntry {
+                .append(&file::NoteEntry {
                     note,
                     location: file::NoteLocation {
                         file_name,
@@ -115,7 +115,7 @@ fn main() -> Result<(), String> {
                 .map_err(|e| e.to_string())?;
         }
         Command::Remind(RemindCommand::Timed { title, delay_secs }) => {
-            notify::remind(notify::RemindParams {
+            notify::remind(&notify::RemindParams {
                 title,
                 desc: "This notification will expire in 10 seconds".into(),
                 notification_delay_secs: delay_secs,
@@ -123,7 +123,7 @@ fn main() -> Result<(), String> {
             })?;
         }
         Command::Remind(RemindCommand::Static { title, delay_secs }) => {
-            notify::remind(notify::RemindParams {
+            notify::remind(&notify::RemindParams {
                 title,
                 desc: "This notification has to be acknowledged.".into(),
                 notification_delay_secs: delay_secs,
