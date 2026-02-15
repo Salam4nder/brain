@@ -103,10 +103,13 @@ fn main() -> Result<(), String> {
         }) => {
             file_structure
                 .note_dir()
-                .read(file::NoteLocation {
-                    file_name: file_name.clone(),
-                    directory_name: directory_name.clone(),
-                })
+                .read(
+                    file::NoteLocation {
+                        file_name: file_name.clone(),
+                        directory_name: directory_name.clone(),
+                    },
+                    &mut std::io::stdout(),
+                )
                 .map_err(|e| {
                     // TODO: WTF is this error handling, Rust?
                     if let Some(io_err) = e.downcast_ref::<std::io::Error>()

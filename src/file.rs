@@ -111,6 +111,7 @@ impl TodoFile {
 }
 
 /// Defines a note in a specified [`NoteLocation`].
+#[derive(Clone)]
 pub struct NoteLocation {
     pub file_name: String,
     pub directory_name: String,
@@ -192,13 +193,17 @@ impl NoteDir {
         Ok(())
     }
 
-    /// Append a [`NoteEntry`].
+    /// Reads a [`NoteEntry`] and writes it to `buf`.
     ///
     /// # Errors
     ///
     /// Returns an error if the given [`NoteEntry`] is not valid.
     /// Returns [`std::io::ErrorKind::NotFound`] if we can't find the given file.
-    pub fn read(&self, location: NoteLocation) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn read(
+        &self,
+        location: NoteLocation,
+        buf: &mut dyn Write,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         location.valid()?;
 
         let path = PathBuf::from(&self.path)
@@ -206,7 +211,7 @@ impl NoteDir {
             .join(location.file_name);
 
         let mut f = File::open(path)?;
-        std::io::copy(&mut f, &mut std::io::stdout())?;
+        std::io::copy(&mut f, buf)?;
         Ok(())
     }
 }
@@ -314,5 +319,39 @@ mod tests {
             },
         });
         assert!(matches!(res, Err(_)));
+    }
+
+    #[test]
+    fn note_read() {
+        let tmp_dir = tmp_dir();
+        let fs = Structure::try_new(&tmp_dir.path).unwrap();
+        let note_dir = fs.note_dir();
+
+        let location = NoteLocation {
+            file_name: "songs.txt".into(),
+            directory_name: "music".into(),
+        };
+
+        note_dir
+            .append(NoteEntry {
+                note: "burial - comafields".to_string(),
+                location: location.clone(),
+            })
+            .unwrap();
+
+        let mut buf = [0u8; 1024];
+        note_dir
+            .read(location.clone(), &mut buf.as_mut_slice())
+            .unwrap();
+        assert!(!buf.is_empty());
+
+        let invalid_location = NoteLocation {
+            file_name: "ass.txt".into(),
+            directory_name: "music".into(),
+        };
+        let mut buf = [0u8; 1024];
+        let res = note_dir.read(invalid_location, &mut buf.as_mut_slice());
+        let err = res.err().unwrap().downcast::<std::io::Error>().unwrap();
+        assert!(matches!(err.kind(), std::io::ErrorKind::NotFound));
     }
 }
