@@ -1,6 +1,7 @@
 use std::{
     fs::{File, OpenOptions, create_dir, create_dir_all},
     io::{BufRead, BufReader, Write},
+    panic::Location,
     path::PathBuf,
 };
 
@@ -109,6 +110,32 @@ impl TodoFile {
     }
 }
 
+/// Defines a note in a specified [`NoteLocation`].
+pub struct NoteLocation {
+    pub file_name: String,
+    pub directory_name: String,
+}
+
+impl NoteLocation {
+    /// Makes sure the given [`NoteLocation`] is valid.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if:
+    /// * `self.file_name` is empty.
+    /// * `self.directory_name` is empty.
+    fn valid(&self) -> Result<(), &'static str> {
+        if self.file_name.is_empty() {
+            return Err("file name is empty");
+        }
+        if self.directory_name.is_empty() {
+            return Err("directory name is empty");
+        }
+        Ok(())
+    }
+}
+
+// TODO this should take NoteLocation as well.
 /// Defines a [`NoteEntry`] in a specified location.
 pub struct NoteEntry {
     pub note: String,
@@ -169,6 +196,24 @@ impl NoteDir {
         }
 
         writeln!(&mut file, "{}", entry.note)?;
+        Ok(())
+    }
+
+    /// Append a [`NoteEntry`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the given [`NoteEntry`] is not valid.
+    /// Returns [`std::io::ErrorKind::NotFound`] if we can't find the given file.
+    pub fn read(&self, location: NoteLocation) -> Result<(), Box<dyn std::error::Error>> {
+        location.valid()?;
+
+        let path = PathBuf::from(&self.path)
+            .join(location.directory_name)
+            .join(location.file_name);
+
+        let mut f = File::open(path)?;
+        std::io::copy(&mut f, &mut std::io::stdout())?;
         Ok(())
     }
 }
