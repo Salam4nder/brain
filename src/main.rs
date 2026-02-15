@@ -86,14 +86,35 @@ fn main() -> Result<(), String> {
             file_name,
             directory_name,
         }) => {
-            let note_dir = file_structure.note_dir();
-            note_dir
+            file_structure
+                .note_dir()
                 .append(file::NoteEntry {
                     note,
                     file_name,
                     directory_name,
                 })
                 .map_err(|e| e.to_string())?;
+        }
+        Command::Note(NoteCommand::Read {
+            file_name,
+            directory_name,
+        }) => {
+            file_structure
+                .note_dir()
+                .read(file::NoteLocation {
+                    file_name: file_name.clone(),
+                    directory_name: directory_name.clone(),
+                })
+                .map_err(|e| {
+                    // TODO: WTF is this error handling, Rust?
+                    if let Some(io_err) = e.downcast_ref::<std::io::Error>()
+                        && io_err.kind() == std::io::ErrorKind::NotFound
+                    {
+                        format!("{}/{} not found", &directory_name, &file_name)
+                    } else {
+                        e.to_string()
+                    }
+                })?;
         }
         Command::Remind(RemindCommand::Timed { title, delay_secs }) => {
             remind::remind(remind::RemindParams {
