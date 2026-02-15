@@ -50,12 +50,14 @@ impl Structure {
         })
     }
 
+    /// Return path to the [`TodoFile`].
     pub fn todo_file(&self) -> TodoFile {
         TodoFile {
             path: self.todo_path.clone(),
         }
     }
 
+    /// Return path to the [`NoteDir`].
     pub fn note_dir(&self) -> NoteDir {
         NoteDir {
             path: self.notes_path.clone(),
@@ -63,7 +65,7 @@ impl Structure {
     }
 }
 
-/// Path to the todo file.
+/// Path to the [`TodoFile`].
 pub struct TodoFile {
     path: PathBuf,
 }
@@ -80,16 +82,26 @@ impl TodoFile {
         reader.lines().collect()
     }
 
-    pub fn write(&self, val: Vec<String>) -> Result<(), std::io::Error> {
+    /// Write `todos` to the [`TodoFile`].
+    ///
+    /// # Errors
+    ///
+    /// [`std::io::Error`] if we can't write to the file.
+    pub fn write(&self, todos: Vec<String>) -> Result<(), std::io::Error> {
         let mut file = OpenOptions::new()
             .write(true)
             .truncate(true)
             .open(&self.path)?;
-        let mut v = val.join("\n");
+        let mut v = todos.join("\n");
         v.push('\n');
         file.write_all(v.as_bytes())
     }
 
+    /// Append a `todo` to the [`TodoFile`].
+    ///
+    /// # Errors
+    ///
+    /// [`std::io::Error`] if we can't open the file.
     pub fn append(&self, todo: &str) -> Result<(), std::io::Error> {
         let mut file = File::options().append(true).open(&self.path)?;
         writeln!(&mut file, "{todo}")?;
@@ -105,6 +117,14 @@ pub struct NoteEntry {
 }
 
 impl NoteEntry {
+    /// Makes sure the given [`NoteEntry`] is valid.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if:
+    /// * `self.note` is empty.
+    /// * `self.file_name` is empty.
+    /// * `self.directory_name` is empty.
     fn valid(&self) -> Result<(), &'static str> {
         if self.note.is_empty() {
             return Err("note line is empty");
@@ -125,6 +145,12 @@ pub struct NoteDir {
 }
 
 impl NoteDir {
+    /// Append a [`NoteEntry`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the given [`NoteEntry`] is not valid.
+    /// Also returns [`std::io::Error`] if we can't perform the underlying file operations.
     pub fn append(&self, entry: NoteEntry) -> Result<(), Box<dyn std::error::Error>> {
         entry.valid()?;
 
