@@ -1,7 +1,7 @@
 use std::{
     fs::{File, OpenOptions, create_dir, create_dir_all},
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 const DEFAULT_ROOT_DIRECTORY: &str = ".brain";
@@ -228,47 +228,90 @@ impl NoteDir {
             return Err("query is empty".into());
         }
 
-        let mut found = vec![];
-        let path = PathBuf::from(&self.path);
-
-        Self::walk(&path, query, case_sensitive, &mut found)?;
-        let mut reader = std::io::Cursor::new(found.join("\n"));
+        let mut out = vec![];
+        Self::walk(
+            &self.path,
+            &mut FindOp {
+                query,
+                case_sensitive,
+                out: &mut out,
+            },
+        )?;
+        let mut reader = std::io::Cursor::new(out.join("\n"));
         std::io::copy(&mut reader, buf)?;
         Ok(())
     }
 
+    pub fn print(&self) -> Result<(), std::io::Error> {
+        Self::walk(&self.path, &mut PrintOp {})
+    }
+
     /// Recursively walks all directories and their files in notes
-    /// to find notes that match `query`.
-    fn walk(
-        path: &std::path::Path,
-        query: &str,
-        case_sensitive: bool,
-        out: &mut Vec<String>,
-    ) -> Result<(), std::io::Error> {
+    /// and performs [`WalkOp`].
+    fn walk<'a>(path: &std::path::Path, walk_op: &mut dyn WalkOp) -> Result<(), std::io::Error> {
         if path.is_dir() {
             for dir in std::fs::read_dir(path)? {
                 let dir = dir?;
                 let path = dir.path();
                 if path.is_dir() {
-                    Self::walk(&path, query, case_sensitive, out)?;
+                    walk_op.dir_op(&path)?;
+                    Self::walk(&path, walk_op)?;
                 } else {
-                    let buf = std::fs::read_to_string(&path)?;
-                    let found: Vec<String> = buf
-                        .lines()
-                        .filter(|v| {
-                            if case_sensitive {
-                                v.contains(query)
-                            } else {
-                                v.to_ascii_lowercase()
-                                    .contains(query.to_ascii_lowercase().as_str())
-                            }
-                        })
-                        .map(ToString::to_string)
-                        .collect();
-                    out.extend(found);
+                    walk_op.file_op(&path)?;
                 }
             }
         }
+        Ok(())
+    }
+}
+
+trait WalkOp {
+    fn dir_op(&mut self, path: &Path) -> Result<(), std::io::Error>;
+    fn file_op(&mut self, path: &Path) -> Result<(), std::io::Error>;
+}
+
+struct PrintOp {}
+
+impl WalkOp for PrintOp {
+    fn dir_op(&mut self, path: &Path) -> Result<(), std::io::Error> {
+        let path: PathBuf = PathBuf::from(path).iter().rev().take(1).collect();
+        println!("{path:?}");
+        Ok(())
+    }
+
+    fn file_op(&mut self, path: &Path) -> Result<(), std::io::Error> {
+        let path: PathBuf = PathBuf::from(path).iter().rev().take(1).collect();
+        println!("\t{path:?}");
+        Ok(())
+    }
+}
+
+struct FindOp<'a> {
+    query: &'a str,
+    case_sensitive: bool,
+    out: &'a mut Vec<String>,
+}
+
+impl<'a> WalkOp for FindOp<'a> {
+    fn dir_op(&mut self, _: &Path) -> Result<(), std::io::Error> {
+        Ok(())
+    }
+
+    fn file_op(&mut self, path: &Path) -> Result<(), std::io::Error> {
+        let buf = std::fs::read_to_string(&path)?;
+        let found: Vec<String> = buf
+            .lines()
+            .filter(|v| {
+                if self.case_sensitive {
+                    v.contains(self.query)
+                } else {
+                    v.to_ascii_lowercase()
+                        .contains(self.query.to_ascii_lowercase().as_str())
+                }
+            })
+            .map(ToString::to_string)
+            .collect();
+        self.out.extend(found);
         Ok(())
     }
 }

@@ -15,7 +15,7 @@ EXAMPLES:
 ";
 
 pub const MSG_HELP_NOTE: &str = "
-USAGE: note <PATH> | [SUB COMMAND] [OPTIONS]
+USAGE: note [PATH] | [SUB COMMAND] [OPTIONS]
 
 SUB COMMANDS:
     read <path>            - Read the contents of a note.
@@ -25,6 +25,7 @@ OPTIONS:
     -c: <query> is case sensitive.
 
 EXAMPLES:
+    note
     note music/songs.txt 'Actress - Turin'
     note movies/must-see.txt 'Victoria'
     note read music/songs.txt
@@ -82,6 +83,7 @@ pub enum NoteCommand {
         query: String,
         case_sensitive: bool,
     },
+    Print,
 }
 
 #[derive(Debug)]
@@ -143,12 +145,26 @@ where
 fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteCommand, String> {
     let err_location_msg = "`note` expects a location, e.g: `music/songs.txt`";
     let mut iter = args.into_iter();
-    let first = iter.next().ok_or("`note` takes 1 argument")?;
+    let Some(first) = iter.next() else {
+        return Ok(NoteCommand::Print);
+    };
 
     let parse_location = |location: &str| -> Result<(String, String), String> {
         let (directory_name, file_name) = location.split_once('/').ok_or(err_location_msg)?;
         if directory_name.is_empty() || file_name.is_empty() {
             return Err(err_location_msg.into());
+        }
+        if directory_name.contains('/') || file_name.contains('/') {
+            return Err("forbidden character '/' in directory or file name".into());
+        }
+        let (pre, suf) = file_name
+            .split_once('.')
+            .ok_or("only .txt files supported for notes")?;
+        if pre.chars().any(|c| !c.is_alphabetic()) {
+            return Err("only alphabetic characters allowed in file name".into());
+        }
+        if suf != "txt" {
+            return Err("only .txt files supported for notes".into());
         }
 
         Ok((directory_name.into(), file_name.into()))
@@ -292,11 +308,43 @@ mod tests {
         let args = ["read", "songs/music.txt"].map(String::from);
         parse_note_command(args).unwrap();
 
-        let args = [];
+        let args = ["songs/music.txt"].map(String::from);
         let cmd = parse_note_command(args);
         assert!(cmd.is_err());
 
-        let args = ["songs/music.txt"].map(String::from);
+        let args = ["one/ music.txt", "hi"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(cmd.is_err());
+
+        let args = ["songs/music.ass", "hi"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(cmd.is_err());
+
+        let args = ["songs/music..ass", "hi"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(cmd.is_err());
+
+        let args = ["songs/music txt", "hi"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(cmd.is_err());
+
+        let args = ["songs/music..txt", "hi"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(cmd.is_err());
+
+        let args = ["songs/music", "hi"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(cmd.is_err());
+
+        let args = ["so/ngs/music.txt", "hi"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(cmd.is_err());
+
+        let args = ["one/two/music.txt", "hi"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(cmd.is_err());
+
+        let args = ["one-music.txt", "hi"].map(String::from);
         let cmd = parse_note_command(args);
         assert!(cmd.is_err());
 

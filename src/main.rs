@@ -65,6 +65,12 @@ fn main() -> Result<(), String> {
                 todo_file.write(&todos).map_err(|e| e.to_string())?;
             }
         }
+        Command::Note(NoteCommand::Print) => {
+            file_structure
+                .note_dir()
+                .print()
+                .map_err(|e| e.to_string())?;
+        }
         Command::Note(NoteCommand::New {
             note,
             file_name,
