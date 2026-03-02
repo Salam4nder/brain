@@ -9,8 +9,7 @@ const DEFAULT_NOTE_DIRECTORY: &str = "note";
 const DEFAULT_TODO_DIRECTORY: &str = "todo";
 const DEFAULT_TODO_FILE: &str = "todo.txt";
 
-/// TODO: [`Path`] instead of [`PathBuf`].
-/// Structure defines the file structure used for the application.
+/// Defines the root directory and the paths to all relevant sub-directories and files.
 pub struct RootDirectory {
     todo_file_path: PathBuf,
     notes_dir_path: PathBuf,
@@ -23,28 +22,28 @@ impl RootDirectory {
     ///
     /// [`std::io::Error`] is returned if we can't create any of the necessary directories.
     pub fn try_new(root_path: &PathBuf) -> Result<Self, std::io::Error> {
-        let mut todo_path = PathBuf::from(&root_path)
+        let mut todo_file_path = PathBuf::from(&root_path)
             .join(DEFAULT_ROOT_DIRECTORY)
             .join(DEFAULT_TODO_DIRECTORY);
-        create_dir_all(&todo_path)?;
-        todo_path.push(DEFAULT_TODO_FILE);
-        if !std::fs::exists(&todo_path)? {
-            File::create_new(&todo_path)?;
-            println!("Created {}", &todo_path.display());
+        create_dir_all(&todo_file_path)?;
+        todo_file_path.push(DEFAULT_TODO_FILE);
+        if !std::fs::exists(&todo_file_path)? {
+            File::create_new(&todo_file_path)?;
+            println!("Created {}", &todo_file_path.display());
         }
 
-        let notes_path = PathBuf::from(&root_path)
+        let notes_dir_path = PathBuf::from(&root_path)
             .join(DEFAULT_ROOT_DIRECTORY)
             .join(DEFAULT_NOTE_DIRECTORY);
-        let exists = std::fs::exists(&notes_path)?;
-        create_dir_all(&notes_path)?;
+        let exists = std::fs::exists(&notes_dir_path)?;
+        create_dir_all(&notes_dir_path)?;
         if !exists {
-            println!("Created {}", &notes_path.display());
+            println!("Created {}", &notes_dir_path.display());
         }
 
         Ok(Self {
-            todo_file_path: todo_path,
-            notes_dir_path: notes_path,
+            todo_file_path,
+            notes_dir_path,
         })
     }
 
@@ -136,6 +135,7 @@ impl NoteLocation {
 /// Defines a [`NoteEntry`] in a specified location.
 pub struct NoteEntry {
     pub note: String,
+    // TODO: This is a [`PathBuf`].
     pub location: NoteLocation,
 }
 
