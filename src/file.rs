@@ -9,6 +9,7 @@ const DEFAULT_NOTE_DIRECTORY: &str = "note";
 const DEFAULT_TODO_DIRECTORY: &str = "todo";
 const DEFAULT_TODO_FILE: &str = "todo.txt";
 
+/// TODO: [`Path`] instead of [`PathBuf`].
 /// Structure defines the file structure used for the application.
 pub struct Structure {
     todo_path: PathBuf,
@@ -216,52 +217,66 @@ impl NoteDir {
     ///
     /// Returns an error if:
     /// * `query` is empty.
-    /// * [`std::io::Error`] if we encounter an error recursively walking each directory in `note` or
-    /// * if we fail to [`std::io::copy()`].
+    /// * [`std::io::Error`] if we encounter an error recursively walking each directory in `note`.
+    /// * [`std::io::Error`] if we fail to [`std::io::copy()`].
     pub fn find(
         &self,
         query: &str,
         case_sensitive: bool,
         buf: &mut dyn Write,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        if query.is_empty() {
-            return Err("query is empty".into());
-        }
-
-        let mut out = vec![];
-        Self::walk(
-            &self.path,
-            &mut FindOp {
-                query,
-                case_sensitive,
-                out: &mut out,
-            },
-        )?;
+        let out = self.query_match(query, case_sensitive)?;
         let mut reader = std::io::Cursor::new(out.join("\n"));
         std::io::copy(&mut reader, buf)?;
         Ok(())
     }
 
     pub fn print(&self) -> Result<(), std::io::Error> {
-        Self::walk(&self.path, &mut PrintOp {})
+        self.walk(&mut PrintOp {})
     }
 
     /// Recursively walks all directories and their files in notes
     /// and performs [`WalkOp`].
-    fn walk<'a>(path: &std::path::Path, walk_op: &mut dyn WalkOp) -> Result<(), std::io::Error> {
+    ///
+    /// # Errors
+    ///
+    /// [`std::io::Error`] if we can't read any of the directories in `self.path`
+    fn walk<'a>(&self, walk_op: &mut dyn WalkOp) -> Result<(), std::io::Error> {
+        let path = &self.path;
         if path.is_dir() {
             for dir in std::fs::read_dir(path)? {
                 let dir = dir?;
                 let path = dir.path();
                 if path.is_dir() {
                     walk_op.dir_op(&path)?;
-                    Self::walk(&path, walk_op)?;
+                    self.walk(walk_op)?;
                 } else {
                     walk_op.file_op(&path)?;
                 }
             }
         }
         Ok(())
+    }
+
+    // TODO: Custom error.
+    // TODO: Comment.
+    fn query_match(
+        &self,
+        query: &str,
+        case_sensitive: bool,
+    ) -> Result<Vec<String>, std::io::Error> {
+        // TODO: Uncomment when we have custom error.
+        // if query.is_empty() {
+        //     return Err("query is empty".into());
+        // }
+
+        let mut out = vec![];
+        self.walk(&mut FindOp {
+            query,
+            case_sensitive,
+            out: &mut out,
+        })?;
+        Ok(out)
     }
 }
 
@@ -292,6 +307,7 @@ struct FindOp<'a> {
     out: &'a mut Vec<String>,
 }
 
+// TODO: Bad design with errors.
 impl<'a> WalkOp for FindOp<'a> {
     fn dir_op(&mut self, _: &Path) -> Result<(), std::io::Error> {
         Ok(())
