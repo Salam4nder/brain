@@ -11,12 +11,12 @@ const DEFAULT_TODO_FILE: &str = "todo.txt";
 
 /// TODO: [`Path`] instead of [`PathBuf`].
 /// Structure defines the file structure used for the application.
-pub struct Structure {
-    todo_path: PathBuf,
-    notes_path: PathBuf,
+pub struct RootDirectory {
+    todo_file_path: PathBuf,
+    notes_dir_path: PathBuf,
 }
 
-impl Structure {
+impl RootDirectory {
     /// Initializes the root directory with all necessary files.
     ///
     /// # Errors
@@ -43,22 +43,22 @@ impl Structure {
         }
 
         Ok(Self {
-            todo_path,
-            notes_path,
+            todo_file_path: todo_path,
+            notes_dir_path: notes_path,
         })
     }
 
     /// Return path to the [`TodoFile`].
     pub fn todo_file(&self) -> TodoFile {
         TodoFile {
-            path: self.todo_path.clone(),
+            path: self.todo_file_path.clone(),
         }
     }
 
     /// Return path to the [`NoteDir`].
     pub fn note_dir(&self) -> NoteDir {
         NoteDir {
-            path: self.notes_path.clone(),
+            path: self.notes_dir_path.clone(),
         }
     }
 }
@@ -405,7 +405,7 @@ mod tests {
     #[test]
     fn initialisation() {
         let tmp_dir = tmp_dir();
-        Structure::try_new(&tmp_dir.path).unwrap();
+        RootDirectory::try_new(&tmp_dir.path).unwrap();
         assert!(fs::exists(&tmp_dir.path).unwrap());
         assert!(
             fs::exists(format!(
@@ -426,7 +426,7 @@ mod tests {
     #[test]
     fn todo_file_read_write() {
         let tmp_dir = tmp_dir();
-        let fs = Structure::try_new(&tmp_dir.path).unwrap();
+        let fs = RootDirectory::try_new(&tmp_dir.path).unwrap();
         let todo_file = fs.todo_file();
         todo_file.append("one").unwrap();
         todo_file.append("two").unwrap();
@@ -444,7 +444,7 @@ mod tests {
     #[test]
     fn note_append() {
         let tmp_dir = tmp_dir();
-        let fs = Structure::try_new(&tmp_dir.path).unwrap();
+        let fs = RootDirectory::try_new(&tmp_dir.path).unwrap();
         let note_dir = fs.note_dir();
 
         note_dir
@@ -488,7 +488,7 @@ mod tests {
     #[test]
     fn note_read() {
         let tmp_dir = tmp_dir();
-        let fs = Structure::try_new(&tmp_dir.path).unwrap();
+        let fs = RootDirectory::try_new(&tmp_dir.path).unwrap();
         let note_dir = fs.note_dir();
 
         let location = NoteLocation {
@@ -522,7 +522,7 @@ mod tests {
     #[test]
     fn note_find() {
         let tmp_dir = tmp_dir();
-        let fs = Structure::try_new(&tmp_dir.path).unwrap();
+        let fs = RootDirectory::try_new(&tmp_dir.path).unwrap();
         let note_dir = fs.note_dir();
 
         note_dir

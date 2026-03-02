@@ -12,7 +12,8 @@ fn main() -> Result<(), String> {
     let mut args = std::env::args();
 
     let home_directory = std::env::home_dir().ok_or("$HOME is not set")?;
-    let file_structure = file::Structure::try_new(&home_directory).map_err(|e| e.to_string())?;
+    let file_structure =
+        file::RootDirectory::try_new(&home_directory).map_err(|e| e.to_string())?;
 
     let cmd = command::parse_command_from_args(&mut args)?;
     match cmd {
@@ -101,7 +102,7 @@ fn main() -> Result<(), String> {
                     &mut std::io::stdout(),
                 )
                 .map_err(|e| {
-                    // TODO: WTF is this error handling, Rust?
+                    // TODO: Custom error type.
                     if let Some(io_err) = e.downcast_ref::<std::io::Error>()
                         && io_err.kind() == std::io::ErrorKind::NotFound
                     {
@@ -119,6 +120,13 @@ fn main() -> Result<(), String> {
                 .note_dir()
                 .find(&query, case_sensitive, &mut std::io::stdout())
                 .map_err(|e| e.to_string())?;
+        }
+        Command::Note(NoteCommand::Remove {
+            file_name,
+            directory_name,
+            query,
+        }) => {
+            // file_structure.note_dir().
         }
         Command::Remind(RemindCommand::Timed { title, delay_secs }) => {
             notify::remind(&notify::RemindParams {
