@@ -72,41 +72,22 @@ fn main() -> Result<(), String> {
                 .print()
                 .map_err(|e| e.to_string())?;
         }
-        Command::Note(NoteCommand::New {
-            note,
-            file_name,
-            directory_name,
-        }) => {
+        Command::Note(NoteCommand::New { note, path }) => {
             file_structure
                 .note_dir()
-                .append(&file::NoteEntry {
-                    note,
-                    location: file::NoteLocation {
-                        file_name,
-                        directory_name,
-                    },
-                })
+                .append(&note, &path)
                 .map_err(|e| e.to_string())?;
         }
-        Command::Note(NoteCommand::Read {
-            file_name,
-            directory_name,
-        }) => {
+        Command::Note(NoteCommand::Read { path }) => {
             file_structure
                 .note_dir()
-                .read(
-                    file::NoteLocation {
-                        file_name: file_name.clone(),
-                        directory_name: directory_name.clone(),
-                    },
-                    &mut std::io::stdout(),
-                )
+                .read(&path, &mut std::io::stdout())
                 .map_err(|e| {
                     // TODO: Custom error type.
                     if let Some(io_err) = e.downcast_ref::<std::io::Error>()
                         && io_err.kind() == std::io::ErrorKind::NotFound
                     {
-                        format!("{}/{} not found", &directory_name, &file_name)
+                        format!("{:?} not found", &path)
                     } else {
                         e.to_string()
                     }
@@ -121,11 +102,7 @@ fn main() -> Result<(), String> {
                 .find(&query, case_sensitive, &mut std::io::stdout())
                 .map_err(|e| e.to_string())?;
         }
-        Command::Note(NoteCommand::Remove {
-            file_name,
-            directory_name,
-            query,
-        }) => {
+        Command::Note(NoteCommand::Remove { path, query }) => {
             // file_structure.note_dir().
         }
         Command::Remind(RemindCommand::Timed { title, delay_secs }) => {

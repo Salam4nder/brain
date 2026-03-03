@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 pub const MSG_HELP_TODO: &str = "
 USAGE: todo [SUB COMMAND]
 
@@ -18,7 +20,6 @@ pub const MSG_HELP_NOTE: &str = "
 USAGE: note [PATH] | [SUB COMMAND] [OPTIONS]
 
 SUB COMMANDS:
-    read <path>            - Read the contents of a note.
     find <query> [OPTIONS] - Find lines matching <query> in all your notes.
 
 OPTIONS:
@@ -28,7 +29,7 @@ EXAMPLES:
     note
     note music/songs.txt 'Actress - Turin'
     note movies/must-see.txt 'Victoria'
-    note read music/songs.txt
+    note music/songs.txt
     note find play
     note find Play -c
 ";
@@ -68,22 +69,15 @@ pub enum RemindCommand {
     Static { title: String, delay_secs: u64 },
 }
 
+struct FileLocation {}
+
 #[derive(Debug)]
 pub enum NoteCommand {
-    New {
-        note: String,
-        file_name: String,
-        directory_name: String,
-    },
-    Read {
-        file_name: String,
-        directory_name: String,
-    },
-    Find {
-        query: String,
-        case_sensitive: bool,
-    },
+    New { note: String, path: PathBuf },
+    Read { path: PathBuf },
+    Find { query: String, case_sensitive: bool },
     Print,
+    Remove { query: String, path: PathBuf },
 }
 
 #[derive(Debug)]
@@ -149,7 +143,7 @@ fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteComm
         return Ok(NoteCommand::Print);
     };
 
-    let parse_location = |location: &str| -> Result<(String, String), String> {
+    let parse_path = |location: &str| -> Result<std::path::PathBuf, String> {
         let (directory_name, file_name) = location.split_once('/').ok_or(err_location_msg)?;
         if directory_name.is_empty() || file_name.is_empty() {
             return Err(err_location_msg.into());
@@ -166,8 +160,9 @@ fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteComm
         if suf != "txt" {
             return Err("only .txt files supported for notes".into());
         }
+        // TODO: Look is ext() is better than above.
 
-        Ok((directory_name.into(), file_name.into()))
+        Ok(PathBuf::from(format!("{directory_name}/{file_name}")))
     };
 
     match first.as_str() {
@@ -189,29 +184,31 @@ fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteComm
             })
         }
         "read" => {
-            let location = iter.next().ok_or(err_location_msg)?;
-            let (directory_name, file_name) = parse_location(&location)?;
+            let path = iter.next().ok_or(err_location_msg)?;
+            let path = parse_path(&path)?;
             if iter.next().is_some() {
                 return Err("`note` read only takes one argument".into());
             }
-            Ok(NoteCommand::Read {
-                file_name,
-                directory_name,
-            })
+            Ok(NoteCommand::Read { path })
         }
-        location => {
-            let (directory_name, file_name) = parse_location(location)?;
-            let note = iter
-                .next()
-                .ok_or("a new `note` expects one argument as a note line")?;
+        "rm" => {
+            let query = iter.next().ok_or("`note` rm needs a query")?;
+            let path = iter.next().ok_or(err_location_msg)?;
+            let path = parse_path(&path)?;
+            if iter.next().is_some() {
+                return Err("`note` rm only takes one argument".into());
+            }
+            Ok(NoteCommand::Remove { query, path })
+        }
+        path => {
+            let path = parse_path(path)?;
+            let Some(note) = iter.next() else {
+                return Ok(NoteCommand::Read { path });
+            };
             if iter.next().is_some() {
                 return Err("a new `note` only takes one argument as a note line".into());
             }
-            Ok(NoteCommand::New {
-                note,
-                file_name,
-                directory_name,
-            })
+            Ok(NoteCommand::New { note, path })
         }
     }
 }
@@ -307,10 +304,6 @@ mod tests {
 
         let args = ["read", "songs/music.txt"].map(String::from);
         parse_note_command(args).unwrap();
-
-        let args = ["songs/music.txt"].map(String::from);
-        let cmd = parse_note_command(args);
-        assert!(cmd.is_err());
 
         let args = ["one/ music.txt", "hi"].map(String::from);
         let cmd = parse_note_command(args);

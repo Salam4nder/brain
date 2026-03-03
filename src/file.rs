@@ -106,105 +106,63 @@ impl TodoFile {
     }
 }
 
-/// Defines a note in a specified [`NoteLocation`].
-#[derive(Clone)]
-pub struct NoteLocation {
-    pub file_name: String,
-    pub directory_name: String,
-}
-
-impl NoteLocation {
-    /// Makes sure the given [`NoteLocation`] is valid.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if:
-    /// * `self.file_name` is empty.
-    /// * `self.directory_name` is empty.
-    fn valid(&self) -> Result<(), &'static str> {
-        if self.file_name.is_empty() {
-            return Err("file name is empty");
-        }
-        if self.directory_name.is_empty() {
-            return Err("directory name is empty");
-        }
-        Ok(())
-    }
-}
-
-/// Defines a [`NoteEntry`] in a specified location.
-pub struct NoteEntry {
-    pub note: String,
-    // TODO: This is a [`PathBuf`].
-    pub location: NoteLocation,
-}
-
-impl NoteEntry {
-    /// Makes sure the given [`NoteEntry`] is valid.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if:
-    /// * `self.note` is empty.
-    /// * `self.location.valid()` returns an error.
-    fn valid(&self) -> Result<(), &'static str> {
-        if self.note.is_empty() {
-            return Err("note line is empty");
-        }
-        self.location.valid()?;
-        Ok(())
-    }
-}
-
 /// Path to the note directory.
 pub struct NoteDir {
     path: PathBuf,
 }
 
 impl NoteDir {
-    /// Append a [`NoteEntry`].
+    /// Append a note to the specified path.
     ///
     /// # Errors
     ///
-    /// Returns an error if the given [`NoteEntry`] is not valid.
-    /// Also returns [`std::io::Error`] if we can't perform the underlying file operations.
-    pub fn append(&self, entry: &NoteEntry) -> Result<(), Box<dyn std::error::Error>> {
-        entry.valid()?;
+    /// Returns [`std::io::Error`] if `entry.note` is empty or if we can't perform the underlying file operations.
+    pub fn append(&self, note: &str, path: &Path) -> Result<(), std::io::Error> {
+        if note.is_empty() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                "note can not be empty",
+            ));
+        }
 
-        let directory_path = PathBuf::from(&self.path).join(&entry.location.directory_name);
+        let (directory_path, _) = path
+            .to_str()
+            .ok_or(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                "path can't be empty",
+            ))?
+            .split_once('/')
+            .ok_or(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                "path must be in the form of `directory/file`",
+            ))?;
+        dbg!(&directory_path);
+        let directory_path = PathBuf::from(&self.path).join(directory_path);
         if !std::fs::exists(&directory_path)? {
             create_dir(&directory_path)?;
-            println!("Created {}", &directory_path.display());
         }
-        let file_path = directory_path.join(&entry.location.file_name);
-        let file_exists = std::fs::exists(&file_path)?;
 
-        let mut file = File::options().append(true).create(true).open(&file_path)?;
-
+        let file_exists = std::fs::exists(path)?;
+        dbg!(path);
+        let mut file = File::options()
+            .append(true)
+            .create(true)
+            .open(self.path.join(path))?;
         if !file_exists {
-            println!("Created {}", &file_path.display());
+            println!("Created {}", path.display());
         }
 
-        writeln!(&mut file, "{}", entry.note)?;
+        writeln!(&mut file, "{}", note)?;
         Ok(())
     }
 
-    /// Reads a [`NoteEntry`] and writes it to `buf`.
+    /// Reads a note file and writes it to `buf`.
     ///
     /// # Errors
     ///
-    /// Returns an error if the given [`NoteEntry`] is not valid.
     /// Returns [`std::io::ErrorKind::NotFound`] if we can't find the given file.
-    pub fn read(
-        &self,
-        location: NoteLocation,
-        buf: &mut dyn Write,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        location.valid()?;
-
-        let path = PathBuf::from(&self.path)
-            .join(location.directory_name)
-            .join(location.file_name);
+    pub fn read(&self, path: &Path, buf: &mut dyn Write) -> Result<(), Box<dyn std::error::Error>> {
+        let path = PathBuf::from(&self.path).join(path);
 
         let mut f = File::open(path)?;
         std::io::copy(&mut f, buf)?;
@@ -232,30 +190,7 @@ impl NoteDir {
     }
 
     pub fn print(&self) -> Result<(), std::io::Error> {
-        self.walk(&mut PrintOp {})
-    }
-
-    /// Recursively walks all directories and their files in notes
-    /// and performs [`WalkOp`].
-    ///
-    /// # Errors
-    ///
-    /// [`std::io::Error`] if we can't read any of the directories in `self.path`
-    fn walk<'a>(&self, walk_op: &mut dyn WalkOp) -> Result<(), std::io::Error> {
-        let path = &self.path;
-        if path.is_dir() {
-            for dir in std::fs::read_dir(path)? {
-                let dir = dir?;
-                let path = dir.path();
-                if path.is_dir() {
-                    walk_op.dir_op(&path)?;
-                    self.walk(walk_op)?;
-                } else {
-                    walk_op.file_op(&path)?;
-                }
-            }
-        }
-        Ok(())
+        walk(&self.path, &mut PrintOp {})
     }
 
     // TODO: Custom error.
@@ -271,13 +206,38 @@ impl NoteDir {
         // }
 
         let mut out = vec![];
-        self.walk(&mut FindOp {
-            query,
-            case_sensitive,
-            out: &mut out,
-        })?;
+        walk(
+            &self.path,
+            &mut FindOp {
+                query,
+                case_sensitive,
+                out: &mut out,
+            },
+        )?;
         Ok(out)
     }
+}
+
+/// Recursively walks all directories and their files in notes
+/// and performs [`WalkOp`].
+///
+/// # Errors
+///
+/// [`std::io::Error`] if we can't read any of the directories in `self.path`
+fn walk<'a>(path: &Path, walk_op: &mut dyn WalkOp) -> Result<(), std::io::Error> {
+    if path.is_dir() {
+        for dir in std::fs::read_dir(path)? {
+            let dir = dir?;
+            let path = dir.path();
+            if path.is_dir() {
+                walk_op.dir_op(&path)?;
+                walk(&path, walk_op)?;
+            } else {
+                walk_op.file_op(&path)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 trait WalkOp {
@@ -448,40 +408,16 @@ mod tests {
         let note_dir = fs.note_dir();
 
         note_dir
-            .append(&NoteEntry {
-                note: "burial - comafields".to_string(),
-                location: NoteLocation {
-                    file_name: "songs.txt".into(),
-                    directory_name: "music".into(),
-                },
-            })
+            .append("burial - comafields", &Path::new("music/songs.txt"))
             .unwrap();
 
-        let res = note_dir.append(&NoteEntry {
-            note: "burial - comafields".to_string(),
-            location: NoteLocation {
-                file_name: "songs.txt".into(),
-                directory_name: String::new(),
-            },
-        });
+        let res = note_dir.append("burial - comafields", &Path::new("songs.txt"));
         assert!(res.is_err());
 
-        let res = note_dir.append(&NoteEntry {
-            note: "burial - comafields".to_string(),
-            location: NoteLocation {
-                file_name: String::new(),
-                directory_name: "reserach".into(),
-            },
-        });
+        let res = note_dir.append("burial - comafields", &Path::new("research"));
         assert!(res.is_err());
 
-        let res = note_dir.append(&NoteEntry {
-            note: String::new(),
-            location: NoteLocation {
-                file_name: "file.md".into(),
-                directory_name: "research".into(),
-            },
-        });
+        let res = note_dir.append("", &Path::new("research/file.md"));
         assert!(res.is_err());
     }
 
@@ -491,30 +427,17 @@ mod tests {
         let fs = RootDirectory::try_new(&tmp_dir.path).unwrap();
         let note_dir = fs.note_dir();
 
-        let location = NoteLocation {
-            file_name: "songs.txt".into(),
-            directory_name: "music".into(),
-        };
+        let path = &Path::new("music/songs.txt");
 
-        note_dir
-            .append(&NoteEntry {
-                note: "burial - comafields".to_string(),
-                location: location.clone(),
-            })
-            .unwrap();
+        note_dir.append("burial - comafields", path).unwrap();
 
         let mut buf = [0u8; 1024];
-        note_dir
-            .read(location.clone(), &mut buf.as_mut_slice())
-            .unwrap();
+        note_dir.read(path, &mut buf.as_mut_slice()).unwrap();
         assert!(!buf.is_empty());
 
-        let invalid_location = NoteLocation {
-            file_name: "ass.txt".into(),
-            directory_name: "music".into(),
-        };
+        let bad_path = &Path::new("music/ass.txt");
         let mut buf = [0u8; 1024];
-        let res = note_dir.read(invalid_location, &mut buf.as_mut_slice());
+        let res = note_dir.read(bad_path, &mut buf.as_mut_slice());
         let err = res.err().unwrap().downcast::<std::io::Error>().unwrap();
         assert!(matches!(err.kind(), std::io::ErrorKind::NotFound));
     }
@@ -526,23 +449,14 @@ mod tests {
         let note_dir = fs.note_dir();
 
         note_dir
-            .append(&NoteEntry {
-                note: "burial - comafields".into(),
-                location: NoteLocation {
-                    file_name: "songs.txt".into(),
-                    directory_name: "music".into(),
-                },
-            })
+            .append("burial - comafields", &Path::new("music/songs.txt"))
             .unwrap();
 
         note_dir
-            .append(&NoteEntry {
-                note: "how coma affects the relatives".into(),
-                location: NoteLocation {
-                    file_name: "dying.txt".into(),
-                    directory_name: "health".into(),
-                },
-            })
+            .append(
+                "how coma affects the relatives",
+                &Path::new("health/dying.txt"),
+            )
             .unwrap();
 
         let mut buf = [0u8; 1024];
