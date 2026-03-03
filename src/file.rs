@@ -1,6 +1,6 @@
 use std::{
     fs::{File, OpenOptions, create_dir, create_dir_all},
-    io::Write,
+    io::{Error, ErrorKind, Write},
     path::{Path, PathBuf},
 };
 
@@ -21,7 +21,7 @@ impl RootDirectory {
     /// # Errors
     ///
     /// [`std::io::Error`] is returned if we can't create any of the necessary directories.
-    pub fn try_new(root_path: &PathBuf) -> Result<Self, std::io::Error> {
+    pub fn try_new(root_path: &Path) -> Result<Self, Error> {
         let mut todo_file_path = PathBuf::from(&root_path)
             .join(DEFAULT_ROOT_DIRECTORY)
             .join(DEFAULT_TODO_DIRECTORY);
@@ -68,12 +68,12 @@ pub struct TodoFile {
 }
 
 impl TodoFile {
-    /// Read the TODOs.
+    /// Read the TODOs and write them to `buf`.
     ///
     /// # Errors
     ///
     /// [`std::io::Error`] if we can't open the file.
-    pub fn read(&self, buf: &mut dyn std::io::Write) -> Result<(), std::io::Error> {
+    pub fn read(&self, buf: &mut dyn std::io::Write) -> Result<(), Error> {
         let mut file = File::open(&self.path)?;
         std::io::copy(&mut file, buf)?;
         Ok(())
@@ -84,7 +84,7 @@ impl TodoFile {
     /// # Errors
     ///
     /// [`std::io::Error`] if we can't write to the file.
-    pub fn write(&self, todos: &[String]) -> Result<(), std::io::Error> {
+    pub fn write(&self, todos: &[String]) -> Result<(), Error> {
         let mut file = OpenOptions::new()
             .write(true)
             .truncate(true)
@@ -99,7 +99,7 @@ impl TodoFile {
     /// # Errors
     ///
     /// [`std::io::Error`] if we can't open the file.
-    pub fn append(&self, todo: &str) -> Result<(), std::io::Error> {
+    pub fn append(&self, todo: &str) -> Result<(), Error> {
         let mut file = File::options().append(true).open(&self.path)?;
         writeln!(&mut file, "{todo}")?;
         Ok(())
@@ -117,23 +117,17 @@ impl NoteDir {
     /// # Errors
     ///
     /// Returns [`std::io::Error`] if `entry.note` is empty or if we can't perform the underlying file operations.
-    pub fn append(&self, note: &str, path: &Path) -> Result<(), std::io::Error> {
+    pub fn append(&self, note: &str, path: &Path) -> Result<(), Error> {
         if note.is_empty() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                "note can not be empty",
-            ));
+            return Err(Error::new(ErrorKind::Other, "note can not be empty"));
         }
 
         let (directory_path, _) = path
             .to_str()
-            .ok_or(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                "path can't be empty",
-            ))?
+            .ok_or(Error::new(ErrorKind::Other, "path can't be empty"))?
             .split_once('/')
-            .ok_or(std::io::Error::new(
-                std::io::ErrorKind::Other,
+            .ok_or(Error::new(
+                ErrorKind::Other,
                 "path must be in the form of `directory/file`",
             ))?;
         dbg!(&directory_path);
@@ -160,8 +154,9 @@ impl NoteDir {
     ///
     /// # Errors
     ///
-    /// Returns [`std::io::ErrorKind::NotFound`] if we can't find the given file.
-    pub fn read(&self, path: &Path, buf: &mut dyn Write) -> Result<(), Box<dyn std::error::Error>> {
+    /// Returns [`std::io::ErrorKind::NotFound`] if we can't find the given file or
+    /// [`std::io::Error`] on failed writes or reads.
+    pub fn read(&self, path: &Path, buf: &mut dyn Write) -> Result<(), Error> {
         let path = PathBuf::from(&self.path).join(path);
 
         let mut f = File::open(path)?;
@@ -182,24 +177,20 @@ impl NoteDir {
         query: &str,
         case_sensitive: bool,
         buf: &mut dyn Write,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), Error> {
         let out = self.query_match(query, case_sensitive)?;
         let mut reader = std::io::Cursor::new(out.join("\n"));
         std::io::copy(&mut reader, buf)?;
         Ok(())
     }
 
-    pub fn print(&self) -> Result<(), std::io::Error> {
+    pub fn print(&self) -> Result<(), Error> {
         walk(&self.path, &mut PrintOp {})
     }
 
     // TODO: Custom error.
     // TODO: Comment.
-    fn query_match(
-        &self,
-        query: &str,
-        case_sensitive: bool,
-    ) -> Result<Vec<String>, std::io::Error> {
+    fn query_match(&self, query: &str, case_sensitive: bool) -> Result<Vec<String>, Error> {
         // TODO: Uncomment when we have custom error.
         // if query.is_empty() {
         //     return Err("query is empty".into());
@@ -224,7 +215,7 @@ impl NoteDir {
 /// # Errors
 ///
 /// [`std::io::Error`] if we can't read any of the directories in `self.path`
-fn walk<'a>(path: &Path, walk_op: &mut dyn WalkOp) -> Result<(), std::io::Error> {
+fn walk<'a>(path: &Path, walk_op: &mut dyn WalkOp) -> Result<(), Error> {
     if path.is_dir() {
         for dir in std::fs::read_dir(path)? {
             let dir = dir?;
@@ -241,20 +232,20 @@ fn walk<'a>(path: &Path, walk_op: &mut dyn WalkOp) -> Result<(), std::io::Error>
 }
 
 trait WalkOp {
-    fn dir_op(&mut self, path: &Path) -> Result<(), std::io::Error>;
-    fn file_op(&mut self, path: &Path) -> Result<(), std::io::Error>;
+    fn dir_op(&mut self, path: &Path) -> Result<(), Error>;
+    fn file_op(&mut self, path: &Path) -> Result<(), Error>;
 }
 
 struct PrintOp {}
 
 impl WalkOp for PrintOp {
-    fn dir_op(&mut self, path: &Path) -> Result<(), std::io::Error> {
+    fn dir_op(&mut self, path: &Path) -> Result<(), Error> {
         let path: PathBuf = PathBuf::from(path).iter().rev().take(1).collect();
         println!("{path:?}");
         Ok(())
     }
 
-    fn file_op(&mut self, path: &Path) -> Result<(), std::io::Error> {
+    fn file_op(&mut self, path: &Path) -> Result<(), Error> {
         let path: PathBuf = PathBuf::from(path).iter().rev().take(1).collect();
         println!("\t{path:?}");
         Ok(())
@@ -267,13 +258,12 @@ struct FindOp<'a> {
     out: &'a mut Vec<String>,
 }
 
-// TODO: Bad design with errors.
 impl<'a> WalkOp for FindOp<'a> {
-    fn dir_op(&mut self, _: &Path) -> Result<(), std::io::Error> {
+    fn dir_op(&mut self, _: &Path) -> Result<(), Error> {
         Ok(())
     }
 
-    fn file_op(&mut self, path: &Path) -> Result<(), std::io::Error> {
+    fn file_op(&mut self, path: &Path) -> Result<(), Error> {
         let buf = std::fs::read_to_string(&path)?;
         let found: Vec<String> = buf
             .lines()
@@ -438,8 +428,7 @@ mod tests {
         let bad_path = &Path::new("music/ass.txt");
         let mut buf = [0u8; 1024];
         let res = note_dir.read(bad_path, &mut buf.as_mut_slice());
-        let err = res.err().unwrap().downcast::<std::io::Error>().unwrap();
-        assert!(matches!(err.kind(), std::io::ErrorKind::NotFound));
+        assert!(matches!(res.err().unwrap().kind(), ErrorKind::NotFound));
     }
 
     #[test]

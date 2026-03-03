@@ -83,10 +83,7 @@ fn main() -> Result<(), String> {
                 .note_dir()
                 .read(&path, &mut std::io::stdout())
                 .map_err(|e| {
-                    // TODO: Custom error type.
-                    if let Some(io_err) = e.downcast_ref::<std::io::Error>()
-                        && io_err.kind() == std::io::ErrorKind::NotFound
-                    {
+                    if matches!(e.kind(), std::io::ErrorKind::NotFound) {
                         format!("{:?} not found", &path)
                     } else {
                         e.to_string()
