@@ -1,3 +1,6 @@
+/// Module file handles all underlying file I/O.
+/// This module expects that all input arguments are valid, since we validate them in the parsing
+/// layer (see command.rs).
 use std::{
     fs::{File, OpenOptions, create_dir, create_dir_all},
     io::{Error, ErrorKind, Write},
@@ -116,12 +119,8 @@ impl NoteDir {
     ///
     /// # Errors
     ///
-    /// Returns [`std::io::Error`] if `entry.note` is empty or if we can't perform the underlying file operations.
+    /// Returns [`std::io::Error`] if we can't perform the underlying file operations.
     pub fn append(&self, note: &str, path: &Path) -> Result<(), Error> {
-        if note.is_empty() {
-            return Err(Error::new(ErrorKind::Other, "note can not be empty"));
-        }
-
         let (directory_path, _) = path
             .to_str()
             .ok_or(Error::new(ErrorKind::Other, "path can't be empty"))?
@@ -130,14 +129,12 @@ impl NoteDir {
                 ErrorKind::Other,
                 "path must be in the form of `directory/file`",
             ))?;
-        dbg!(&directory_path);
         let directory_path = PathBuf::from(&self.path).join(directory_path);
         if !std::fs::exists(&directory_path)? {
             create_dir(&directory_path)?;
         }
 
         let file_exists = std::fs::exists(path)?;
-        dbg!(path);
         let mut file = File::options()
             .append(true)
             .create(true)
@@ -168,10 +165,8 @@ impl NoteDir {
     ///
     /// # Errors
     ///
-    /// Returns an error if:
-    /// * `query` is empty.
-    /// * [`std::io::Error`] if we encounter an error recursively walking each directory in `note`.
-    /// * [`std::io::Error`] if we fail to [`std::io::copy()`].
+    /// Returns [`std::io::Error`] if we fail to visit the directories or files or
+    /// if we fail to [`std::io::copy()`].
     pub fn find(
         &self,
         query: &str,
@@ -188,14 +183,12 @@ impl NoteDir {
         walk(&self.path, &mut PrintOp {})
     }
 
-    // TODO: Custom error.
-    // TODO: Comment.
+    /// Visits all files in the note directory to find notes matching `query`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`std::io::Error`] if we fail to visit the directories or files.
     fn query_match(&self, query: &str, case_sensitive: bool) -> Result<Vec<String>, Error> {
-        // TODO: Uncomment when we have custom error.
-        // if query.is_empty() {
-        //     return Err("query is empty".into());
-        // }
-
         let mut out = vec![];
         walk(
             &self.path,
@@ -214,7 +207,7 @@ impl NoteDir {
 ///
 /// # Errors
 ///
-/// [`std::io::Error`] if we can't read any of the directories in `self.path`
+/// [`std::io::Error`] if we can't read any of the directories in `path`.
 fn walk<'a>(path: &Path, walk_op: &mut dyn WalkOp) -> Result<(), Error> {
     if path.is_dir() {
         for dir in std::fs::read_dir(path)? {
@@ -231,11 +224,13 @@ fn walk<'a>(path: &Path, walk_op: &mut dyn WalkOp) -> Result<(), Error> {
     Ok(())
 }
 
+/// Defines operations to perform on files and directories respectively.
 trait WalkOp {
     fn dir_op(&mut self, path: &Path) -> Result<(), Error>;
     fn file_op(&mut self, path: &Path) -> Result<(), Error>;
 }
 
+/// Simply prints visited directories and files.
 struct PrintOp {}
 
 impl WalkOp for PrintOp {
@@ -252,6 +247,7 @@ impl WalkOp for PrintOp {
     }
 }
 
+/// Finds notes matching `query`.
 struct FindOp<'a> {
     query: &'a str,
     case_sensitive: bool,
@@ -406,9 +402,6 @@ mod tests {
 
         let res = note_dir.append("burial - comafields", &Path::new("research"));
         assert!(res.is_err());
-
-        let res = note_dir.append("", &Path::new("research/file.md"));
-        assert!(res.is_err());
     }
 
     #[test]
@@ -454,9 +447,5 @@ mod tests {
             .unwrap();
         let buf = std::str::from_utf8(&buf).unwrap();
         assert!(buf.contains("coma"));
-
-        let mut buf = [0u8; 1024];
-        let res = note_dir.find("", false, &mut buf.as_mut_slice());
-        assert!(res.is_err());
     }
 }

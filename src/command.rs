@@ -69,8 +69,6 @@ pub enum RemindCommand {
     Static { title: String, delay_secs: u64 },
 }
 
-struct FileLocation {}
-
 #[derive(Debug)]
 pub enum NoteCommand {
     New { note: String, path: PathBuf },
@@ -160,7 +158,6 @@ fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteComm
         if suf != "txt" {
             return Err("only .txt files supported for notes".into());
         }
-        // TODO: Look is ext() is better than above.
 
         Ok(PathBuf::from(format!("{directory_name}/{file_name}")))
     };
@@ -169,6 +166,9 @@ fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteComm
         "find" => {
             let mut case_sensitive = false;
             let query = iter.next().ok_or("`find` expects an argument")?;
+            if query.is_empty() {
+                return Err("query can not be empty".into());
+            }
             if let Some(v) = iter.next().as_deref() {
                 if v == "-c" {
                     case_sensitive = true;
@@ -205,6 +205,9 @@ fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteComm
             let Some(note) = iter.next() else {
                 return Ok(NoteCommand::Read { path });
             };
+            if note.is_empty() {
+                return Err("note can not be empty".into());
+            }
             if iter.next().is_some() {
                 return Err("a new `note` only takes one argument as a note line".into());
             }
