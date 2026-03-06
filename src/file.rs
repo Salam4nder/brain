@@ -3,7 +3,7 @@
 /// layer (see command.rs).
 use std::{
     fs::{File, OpenOptions, create_dir, create_dir_all},
-    io::{Error, ErrorKind, Write},
+    io::{Error, ErrorKind, Read, Write},
     path::{Path, PathBuf},
 };
 
@@ -70,13 +70,20 @@ pub struct TodoFile {
     path: PathBuf,
 }
 
+/// Common parameters used in find functions.
+pub struct FindParams<'a> {
+    pub needle: &'a str,
+    pub case_sensitive: bool,
+    pub path: &'a Path,
+}
+
 impl TodoFile {
     /// Read the TODOs and write them to `buf`.
     ///
     /// # Errors
     ///
     /// [`std::io::Error`] if we can't open the file.
-    pub fn read(&self, buf: &mut dyn std::io::Write) -> Result<(), Error> {
+    pub fn read_all(&self, buf: &mut dyn std::io::Write) -> Result<(), Error> {
         let mut file = File::open(&self.path)?;
         std::io::copy(&mut file, buf)?;
         Ok(())
@@ -87,14 +94,8 @@ impl TodoFile {
     /// # Errors
     ///
     /// [`std::io::Error`] if we can't write to the file.
-    pub fn write(&self, todos: &[String]) -> Result<(), Error> {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .truncate(true)
-            .open(&self.path)?;
-        let mut v = todos.join("\n");
-        v.push('\n');
-        file.write_all(v.as_bytes())
+    pub fn write_all_truncate(&self, todos: &[String]) -> Result<(), Error> {
+        write_lines_truncated(&self.path, todos)
     }
 
     /// Append a `todo` to the [`TodoFile`].
@@ -107,6 +108,22 @@ impl TodoFile {
         writeln!(&mut file, "{todo}")?;
         Ok(())
     }
+
+    /// Returns a tuple of `(todos_without_needle, removed_needles)`.
+    ///
+    /// # Errors
+    ///
+    /// [`std::io::Error`] if we can't open the file.
+    pub fn strip_needle_from_todos(
+        &self,
+        needle: &str,
+    ) -> Result<(Vec<String>, Vec<String>), Error> {
+        strip_needle_from_file(FindParams {
+            needle,
+            case_sensitive: false,
+            path: &self.path,
+        })
+    }
 }
 
 /// Path to the note directory.
@@ -115,7 +132,7 @@ pub struct NoteDir {
 }
 
 impl NoteDir {
-    /// Append a note to the specified path.
+    /// Append a note to the specified path inside of the note directory.
     ///
     /// # Errors
     ///
@@ -153,7 +170,7 @@ impl NoteDir {
     ///
     /// Returns [`std::io::ErrorKind::NotFound`] if we can't find the given file or
     /// [`std::io::Error`] on failed writes or reads.
-    pub fn read(&self, path: &Path, buf: &mut dyn Write) -> Result<(), Error> {
+    pub fn read_all(&self, buf: &mut dyn Write, path: &Path) -> Result<(), Error> {
         let path = PathBuf::from(&self.path).join(path);
 
         let mut f = File::open(path)?;
@@ -167,39 +184,127 @@ impl NoteDir {
     ///
     /// Returns [`std::io::Error`] if we fail to visit the directories or files or
     /// if we fail to [`std::io::copy()`].
-    pub fn find(
+    pub fn find_lines_recursive(
         &self,
-        query: &str,
+        needle: &str,
         case_sensitive: bool,
         buf: &mut dyn Write,
     ) -> Result<(), Error> {
-        let out = self.query_match(query, case_sensitive)?;
+        let out = find_lines_recursive(FindParams {
+            needle,
+            case_sensitive,
+            path: &self.path,
+        })?;
         let mut reader = std::io::Cursor::new(out.join("\n"));
         std::io::copy(&mut reader, buf)?;
         Ok(())
     }
 
-    pub fn print(&self) -> Result<(), Error> {
-        walk(&self.path, &mut PrintOp {})
-    }
-
-    /// Visits all files in the note directory to find notes matching `query`.
+    /// Returns a tuple of `(note_without_needle, removed_needles)`.
     ///
     /// # Errors
     ///
-    /// Returns [`std::io::Error`] if we fail to visit the directories or files.
-    fn query_match(&self, query: &str, case_sensitive: bool) -> Result<Vec<String>, Error> {
-        let mut out = vec![];
-        walk(
-            &self.path,
-            &mut FindOp {
-                query,
-                case_sensitive,
-                out: &mut out,
-            },
-        )?;
-        Ok(out)
+    /// [`std::io::Error`] if we can't open the file.
+    pub fn strip_needle_from_note(
+        &self,
+        params: FindParams,
+    ) -> Result<(Vec<String>, Vec<String>), Error> {
+        strip_needle_from_file(FindParams {
+            needle: params.needle,
+            case_sensitive: params.case_sensitive,
+            path: &self.path.join(params.path),
+        })
     }
+
+    /// Truncate a note by writing `lines` to `path`.
+    ///
+    /// # Errors
+    ///
+    /// [`std::io::Error`] if we can't write to the file.
+    pub fn write_lines_truncated(&self, path: &Path, lines: &[String]) -> Result<(), Error> {
+        write_lines_truncated(&self.path.join(path), lines)
+    }
+
+    ///  Recursively walk the note directories and print them to stdout.
+    ///
+    ///  # Errors
+    ///
+    /// [`std::io::Error`] if we can't read any of the directories.
+    pub fn print(&self) -> Result<(), Error> {
+        walk(&self.path, &mut PrintOp {})
+    }
+}
+
+/// Truncate the file by writing `lines` to `path`.
+///
+/// # Errors
+///
+/// [`std::io::Error`] if we can't write to the file.
+fn write_lines_truncated(path: &Path, lines: &[String]) -> Result<(), Error> {
+    let mut file = OpenOptions::new().write(true).truncate(true).open(path)?;
+    let mut v = lines.join("\n");
+    v.push('\n');
+    file.write_all(v.as_bytes())
+}
+
+/// Returns the contents of `path`.
+///
+/// # Errors
+///
+/// Returns [`std::io::Error`] if we fail to read the file to string.
+fn read_all(path: &Path) -> Result<String, Error> {
+    let mut file = File::open(path)?;
+    let mut out = String::new();
+    file.read_to_string(&mut out)?;
+    Ok(out)
+}
+
+/// Returns a tuple of `(lines_without_needle, and lines_matching_needle)`.
+///
+/// # Errors
+///
+/// [`std::io::Error`] if we can't open the file.
+fn strip_needle_from_file(params: FindParams) -> Result<(Vec<String>, Vec<String>), Error> {
+    let predicate = |s: &str| -> bool {
+        if params.case_sensitive {
+            s.to_ascii_lowercase()
+                .contains(&params.needle.to_ascii_lowercase())
+        } else {
+            s.contains(params.needle)
+        }
+    };
+
+    let mut candidates: Vec<String> = vec![];
+    let list = read_all(params.path)?
+        .lines()
+        .filter(|v| {
+            if predicate(v) {
+                candidates.push(v.to_string());
+            }
+            !predicate(v)
+        })
+        .map(ToString::to_string)
+        .collect();
+
+    Ok((list, candidates))
+}
+
+/// Visits all files in `path` to find notes matching `query`.
+///
+/// # Errors
+///
+/// Returns [`std::io::Error`] if we fail to visit the directories or files.
+fn find_lines_recursive(params: FindParams) -> Result<Vec<String>, Error> {
+    let mut out = vec![];
+    walk(
+        params.path,
+        &mut FindOp {
+            query: params.needle,
+            case_sensitive: params.case_sensitive,
+            out: &mut out,
+        },
+    )?;
+    Ok(out)
 }
 
 /// Recursively walks all directories and their files in notes
@@ -224,12 +329,14 @@ fn walk<'a>(path: &Path, walk_op: &mut dyn WalkOp) -> Result<(), Error> {
     Ok(())
 }
 
-/// Defines operations to perform on files and directories respectively.
+/// Used in recursive file traversing.
+/// Defines what operations to perform on files and directories respectively.
 trait WalkOp {
     fn dir_op(&mut self, path: &Path) -> Result<(), Error>;
     fn file_op(&mut self, path: &Path) -> Result<(), Error>;
 }
 
+/// Implements [`WalkOp`].
 /// Simply prints visited directories and files.
 struct PrintOp {}
 
@@ -247,7 +354,9 @@ impl WalkOp for PrintOp {
     }
 }
 
-/// Finds notes matching `query`.
+/// Implements [`WalkOp`].
+/// Finds note files matching `query` and pushes them to `out`.
+/// No-op on directories.
 struct FindOp<'a> {
     query: &'a str,
     case_sensitive: bool,
@@ -378,7 +487,7 @@ mod tests {
         todo_file.append("two").unwrap();
         todo_file.append("three").unwrap();
         let mut buf = vec![];
-        todo_file.read(&mut buf).unwrap();
+        todo_file.read_all(&mut buf).unwrap();
         let todos: Vec<String> = String::from_utf8(buf)
             .unwrap()
             .lines()
@@ -388,7 +497,7 @@ mod tests {
     }
 
     #[test]
-    fn note_append() {
+    fn test_note_append() {
         let tmp_dir = tmp_dir();
         let fs = RootDirectory::try_new(&tmp_dir.path).unwrap();
         let note_dir = fs.note_dir();
@@ -405,7 +514,7 @@ mod tests {
     }
 
     #[test]
-    fn note_read() {
+    fn test_note_read_all() {
         let tmp_dir = tmp_dir();
         let fs = RootDirectory::try_new(&tmp_dir.path).unwrap();
         let note_dir = fs.note_dir();
@@ -415,17 +524,17 @@ mod tests {
         note_dir.append("burial - comafields", path).unwrap();
 
         let mut buf = [0u8; 1024];
-        note_dir.read(path, &mut buf.as_mut_slice()).unwrap();
+        note_dir.read_all(&mut buf.as_mut_slice(), path).unwrap();
         assert!(!buf.is_empty());
 
         let bad_path = &Path::new("music/ass.txt");
         let mut buf = [0u8; 1024];
-        let res = note_dir.read(bad_path, &mut buf.as_mut_slice());
+        let res = note_dir.read_all(&mut buf.as_mut_slice(), bad_path);
         assert!(matches!(res.err().unwrap().kind(), ErrorKind::NotFound));
     }
 
     #[test]
-    fn note_find() {
+    fn test_note_find_lines_recursive() {
         let tmp_dir = tmp_dir();
         let fs = RootDirectory::try_new(&tmp_dir.path).unwrap();
         let note_dir = fs.note_dir();
@@ -443,9 +552,36 @@ mod tests {
 
         let mut buf = [0u8; 1024];
         note_dir
-            .find("coma", false, &mut buf.as_mut_slice())
+            .find_lines_recursive("coma", false, &mut buf.as_mut_slice())
             .unwrap();
         let buf = std::str::from_utf8(&buf).unwrap();
         assert!(buf.contains("coma"));
+    }
+
+    #[test]
+    fn test_strip_needle_from_file() {
+        let tmp_dir = tmp_dir();
+        let fs = RootDirectory::try_new(&tmp_dir.path).unwrap();
+        let note_dir = fs.note_dir();
+        let path = Path::new("music/songs.txt");
+
+        note_dir.append("burial - comafields", path).unwrap();
+        note_dir
+            .append("actress - caves of paradise", path)
+            .unwrap();
+        note_dir.append("hnny - kitigai", path).unwrap();
+
+        let path = note_dir.path.join(path);
+        let (new_list, candidates) = strip_needle_from_file(FindParams {
+            needle: "hnny",
+            case_sensitive: false,
+            path: &path,
+        })
+        .unwrap();
+
+        assert_eq!(candidates[0], "hnny - kitigai");
+        assert_eq!(new_list.len(), 2);
+        assert!(new_list.contains(&"actress - caves of paradise".to_string()));
+        assert!(new_list.contains(&"burial - comafields".to_string()));
     }
 }

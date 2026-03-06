@@ -38,22 +38,22 @@ fn main() -> Result<(), String> {
         Command::Todo(TodoCommand::List) => {
             let todo_file = file_structure.todo_file();
             todo_file
-                .read(&mut std::io::stdout())
+                .read_all(&mut std::io::stdout())
                 .map_err(|e| e.to_string())?;
         }
         Command::Todo(TodoCommand::Clear) => {
             let todo_file = file_structure.todo_file();
-            todo_file.write(&[]).map_err(|e| e.to_string())?;
+            todo_file
+                .write_all_truncate(&[])
+                .map_err(|e| e.to_string())?;
         }
         Command::Todo(TodoCommand::Remove { query }) => {
-            let todo_file = file_structure.todo_file();
-            let mut buf: Vec<u8> = vec![];
-            todo_file.read(&mut buf).map_err(|e| e.to_string())?;
-            let content = String::from_utf8(buf).map_err(|e| e.to_string())?;
-            let mut todos: Vec<String> = content.lines().map(ToString::to_string).collect();
-            let matches: Vec<&String> = todos.iter().filter(|v| v.contains(&query)).collect();
+            let (lines, remove_candidates) = file_structure
+                .todo_file()
+                .strip_needle_from_todos(&query)
+                .map_err(|e| e.to_string())?;
             println!("Matched the following TODOs based on your argument, confirm? [y/n]");
-            for v in matches {
+            for v in remove_candidates {
                 println!("{v}");
             }
 
@@ -62,8 +62,10 @@ fn main() -> Result<(), String> {
             stdin.read_line(&mut buf).map_err(|e| e.to_string())?;
             let buf = buf.trim();
             if buf == "yes" || buf == "y" {
-                todos.retain(|v| !v.contains(&query));
-                todo_file.write(&todos).map_err(|e| e.to_string())?;
+                file_structure
+                    .todo_file()
+                    .write_all_truncate(&lines)
+                    .map_err(|e| e.to_string())?;
             }
         }
         Command::Note(NoteCommand::Print) => {
@@ -81,7 +83,7 @@ fn main() -> Result<(), String> {
         Command::Note(NoteCommand::Read { path }) => {
             file_structure
                 .note_dir()
-                .read(&path, &mut std::io::stdout())
+                .read_all(&mut std::io::stdout(), &path)
                 .map_err(|e| {
                     if matches!(e.kind(), std::io::ErrorKind::NotFound) {
                         format!("{:?} not found", &path)
@@ -96,11 +98,34 @@ fn main() -> Result<(), String> {
         }) => {
             file_structure
                 .note_dir()
-                .find(&query, case_sensitive, &mut std::io::stdout())
+                .find_lines_recursive(&query, case_sensitive, &mut std::io::stdout())
                 .map_err(|e| e.to_string())?;
         }
         Command::Note(NoteCommand::Remove { path, query }) => {
-            // file_structure.note_dir().
+            let (list, remove_candidates) = file_structure
+                .note_dir()
+                .strip_needle_from_note(file::FindParams {
+                    needle: &query,
+                    case_sensitive: false,
+                    path: &path,
+                })
+                .map_err(|e| e.to_string())?;
+
+            println!("Matched the following lines based on your argument, confirm? [y/n]");
+            for v in remove_candidates {
+                println!("{v}");
+            }
+
+            let stdin = std::io::stdin();
+            let mut buf = String::new();
+            stdin.read_line(&mut buf).map_err(|e| e.to_string())?;
+            let buf = buf.trim();
+            if buf == "yes" || buf == "y" {
+                file_structure
+                    .note_dir()
+                    .write_lines_truncated(&path, &list)
+                    .map_err(|e| e.to_string())?;
+            }
         }
         Command::Remind(RemindCommand::Timed { title, delay_secs }) => {
             notify::remind(&notify::RemindParams {
