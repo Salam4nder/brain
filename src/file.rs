@@ -223,6 +223,7 @@ impl NoteDir {
     }
 
     /// Remove a file from the notes directory.
+    /// If it was the only file in that directory, also remove the directory.
     ///
     /// # Errors
     ///
@@ -231,7 +232,13 @@ impl NoteDir {
     /// * User has no permission to remove the file.
     /// * Path leads to a directory.
     pub fn remove_file(&self, path: impl AsRef<Path>) -> Result<(), Error> {
-        remove_file(&self.path.join(path))
+        let mut path = self.path.join(path);
+        remove_file(&path)?;
+        path.pop();
+        if std::fs::read_dir(&path)?.next().is_none() {
+            return remove_dir(path);
+        }
+        Ok(())
     }
 
     ///  Recursively walk the note directories and print them to stdout.
