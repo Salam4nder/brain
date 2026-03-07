@@ -64,9 +64,9 @@ pub enum TodoCommand {
 }
 
 #[derive(Debug)]
-pub enum RemindCommand {
-    Timed { title: String, delay_secs: u64 },
-    Static { title: String, delay_secs: u64 },
+pub struct RemindCommand {
+    pub title: String,
+    pub delay_secs: u64,
 }
 
 #[derive(Debug)]
@@ -228,36 +228,28 @@ fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteComm
 fn parse_remind_command(args: impl IntoIterator<Item = String>) -> Result<RemindCommand, String> {
     let mut iter = args.into_iter().map(|s| s.to_ascii_lowercase());
 
-    let cmd = iter.next().ok_or("arguments cannot be empty")?;
-    if cmd != "static" && cmd != "timed" {
-        return Err(format!("{cmd} is not a valid command"));
-    }
-
     let title = iter.next().ok_or("missing reminder title")?;
 
     let unit = iter
         .next()
-        .ok_or("missing -m(inutes) or -s(econds) argument")?;
+        .ok_or("missing -h(ours), -m(inutes) or -s(econds) argument")?;
     let multiplier = match unit.as_str() {
         "-h" => 60 * 60,
         "-m" => 60,
         "-s" => 1,
         _ => return Err("invalid unit, expected -h, -m or -s".into()),
     };
-
     let value = iter
         .next()
         .ok_or("missing duration argument")?
         .parse::<u64>()
         .map_err(|_| "duration must be a number")?;
-
     let delay_secs = value * multiplier;
-
-    match cmd.as_str() {
-        "static" => Ok(RemindCommand::Static { title, delay_secs }),
-        "timed" => Ok(RemindCommand::Timed { title, delay_secs }),
-        _ => unreachable!(),
+    if iter.next().is_some() {
+        return Err("`remind` only expects <title> <duration>".into());
     }
+
+    Ok(RemindCommand { title, delay_secs })
 }
 
 fn parse_help_command(args: impl IntoIterator<Item = String>) -> Result<HelpCommand, String> {
@@ -286,19 +278,32 @@ mod tests {
     #[test]
     fn test_parse_todo() {
         let args = [];
-        parse_todo_command(args).unwrap();
+        let cmd = parse_todo_command(args).unwrap();
+        assert!(matches!(cmd, TodoCommand::List));
 
         let args = ["new_todo"].map(String::from);
-        parse_todo_command(args).unwrap();
+        let cmd = parse_todo_command(args).unwrap();
+        assert!(matches!(
+            cmd,
+            TodoCommand::New{ txt }
+                if txt == "new_todo"
+        ));
 
         let args = ["ls"].map(String::from);
-        parse_todo_command(args).unwrap();
+        let cmd = parse_todo_command(args).unwrap();
+        assert!(matches!(cmd, TodoCommand::List));
 
         let args = ["clear"].map(String::from);
-        parse_todo_command(args).unwrap();
+        let cmd = parse_todo_command(args).unwrap();
+        assert!(matches!(cmd, TodoCommand::Clear));
 
         let args = ["rm", "query"].map(String::from);
-        parse_todo_command(args).unwrap();
+        let cmd = parse_todo_command(args).unwrap();
+        assert!(matches!(
+            cmd,
+            TodoCommand::Remove{ query }
+                if query == "query"
+        ));
 
         let args = ["rm", "one", "two"].map(String::from);
         let cmd = parse_todo_command(args);
@@ -312,16 +317,36 @@ mod tests {
     #[test]
     fn tet_parse_note() {
         let args = ["songs/music.txt", "new_note"].map(String::from);
-        parse_note_command(args).unwrap();
+        let cmd = parse_note_command(args).unwrap();
+        assert!(matches!(
+            cmd,
+            NoteCommand::New{ note, path }
+                if note == "new_note" && path == PathBuf::from("songs/music.txt")
+        ));
 
         let args = ["rm", "songs/music.txt", "query"].map(String::from);
-        parse_note_command(args).unwrap();
+        let cmd = parse_note_command(args).unwrap();
+        assert!(matches!(
+            cmd,
+            NoteCommand::Remove{ query, path }
+                if query == "query" && path == PathBuf::from("songs/music.txt")
+        ));
 
         let args = ["read", "songs/music.txt"].map(String::from);
-        parse_note_command(args).unwrap();
+        let cmd = parse_note_command(args).unwrap();
+        assert!(matches!(
+            cmd,
+            NoteCommand::Read{ path }
+                if path == PathBuf::from("songs/music.txt")
+        ));
 
         let args = ["clear", "songs/music.txt"].map(String::from);
-        parse_note_command(args).unwrap();
+        let cmd = parse_note_command(args).unwrap();
+        assert!(matches!(
+            cmd,
+            NoteCommand::Clear{ path }
+                if path == PathBuf::from("songs/music.txt")
+        ));
 
         let args = ["rm", "songs/music.txt"].map(String::from);
         let cmd = parse_note_command(args);
@@ -414,19 +439,19 @@ mod tests {
 
     #[test]
     fn test_parse_remind() {
-        let args = ["static", "dishes", "-m", "50"].map(String::from);
+        let args = ["dishes", "-m", "50"].map(String::from);
         let cmd = parse_remind_command(args).unwrap();
         assert!(matches!(
             cmd,
-            RemindCommand::Static { title, delay_secs }
+            RemindCommand{ title, delay_secs }
                 if title == "dishes" && delay_secs == 50 * 60
         ));
 
-        let args = ["timed", "read book", "-s", "5"].map(String::from);
+        let args = ["read book", "-s", "5"].map(String::from);
         let cmd = parse_remind_command(args).unwrap();
         assert!(matches!(
             cmd,
-            RemindCommand::Timed { title, delay_secs }
+            RemindCommand{ title, delay_secs }
                 if title == "read book" && delay_secs == 5
         ));
 
@@ -434,31 +459,23 @@ mod tests {
         let cmd = parse_remind_command(args);
         assert!(cmd.is_err());
 
-        let args = ["timed", "-s", "5"].map(String::from);
+        let args = ["5"].map(String::from);
         let cmd = parse_remind_command(args);
         assert!(cmd.is_err());
 
-        let args = ["timed", "5"].map(String::from);
+        let args = ["read book", "5"].map(String::from);
         let cmd = parse_remind_command(args);
         assert!(cmd.is_err());
 
-        let args = ["timed"].map(String::from);
+        let args = ["read book", "-f", "5"].map(String::from);
         let cmd = parse_remind_command(args);
         assert!(cmd.is_err());
 
-        let args = ["timed", "read book", "5"].map(String::from);
+        let args = ["read book", "-s"].map(String::from);
         let cmd = parse_remind_command(args);
         assert!(cmd.is_err());
 
-        let args = ["timed", "read book", "-f", "5"].map(String::from);
-        let cmd = parse_remind_command(args);
-        assert!(cmd.is_err());
-
-        let args = ["timed", "read book", "-s"].map(String::from);
-        let cmd = parse_remind_command(args);
-        assert!(cmd.is_err());
-
-        let args = ["timed", "read book", "-s", "nan"].map(String::from);
+        let args = ["read book", "-s", "nan"].map(String::from);
         let cmd = parse_remind_command(args);
         assert!(cmd.is_err());
 
