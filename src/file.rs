@@ -89,7 +89,7 @@ impl TodoFile {
         Ok(())
     }
 
-    /// Write `todos` to the [`TodoFile`].
+    /// Write `todos` to the [`TodoFile`]. They are separated with newlines, i.e '\n', internally.
     ///
     /// # Errors
     ///
@@ -458,7 +458,7 @@ mod tests {
     }
 
     #[test]
-    fn initialisation() {
+    fn test_initialisation() {
         let tmp_dir = tmp_dir();
         RootDirectory::try_new(&tmp_dir.path).unwrap();
         assert!(fs::exists(&tmp_dir.path).unwrap());
@@ -479,13 +479,17 @@ mod tests {
     }
 
     #[test]
-    fn todo_file_read_write() {
+    fn test_todo_read_all() {
         let tmp_dir = tmp_dir();
-        let fs = RootDirectory::try_new(&tmp_dir.path).unwrap();
-        let todo_file = fs.todo_file();
-        todo_file.append("one").unwrap();
-        todo_file.append("two").unwrap();
-        todo_file.append("three").unwrap();
+        let todo_file = RootDirectory::try_new(&tmp_dir.path).unwrap().todo_file();
+        let mut f = std::fs::File::options()
+            .write(true)
+            .open(&todo_file.path)
+            .unwrap();
+        f.write_all(b"one\n").unwrap();
+        f.write_all(b"two\n").unwrap();
+        f.write_all(b"three\n").unwrap();
+
         let mut buf = vec![];
         todo_file.read_all(&mut buf).unwrap();
         let todos: Vec<String> = String::from_utf8(buf)
@@ -497,37 +501,89 @@ mod tests {
     }
 
     #[test]
+    fn test_todo_append() {
+        let tmp_dir = tmp_dir();
+        let todo_file = RootDirectory::try_new(&tmp_dir.path).unwrap().todo_file();
+        todo_file.append("one").unwrap();
+        todo_file.append("two").unwrap();
+        todo_file.append("three").unwrap();
+
+        let mut buf = String::new();
+        File::open(&todo_file.path)
+            .unwrap()
+            .read_to_string(&mut buf)
+            .unwrap();
+
+        let todos: Vec<String> = buf.lines().map(ToString::to_string).collect();
+        assert_eq!(todos.len(), 3);
+    }
+
+    #[test]
+    fn test_todo_write_all_truncate() {
+        let tmp_dir = tmp_dir();
+        let todo_file = RootDirectory::try_new(&tmp_dir.path).unwrap().todo_file();
+        todo_file
+            .write_all_truncate(&["one".into(), "two".into(), "three".into()])
+            .unwrap();
+        let mut buf = String::new();
+        File::open(&todo_file.path)
+            .unwrap()
+            .read_to_string(&mut buf)
+            .unwrap();
+
+        let todos: Vec<String> = buf.lines().map(ToString::to_string).collect();
+        assert_eq!(todos.len(), 3);
+    }
+
+    #[test]
+    fn test_todo_strip_needle_from_file() {
+        let tmp_dir = tmp_dir();
+        let todo_file = RootDirectory::try_new(&tmp_dir.path).unwrap().todo_file();
+        todo_file
+            .write_all_truncate(&["one".into(), "one_two".into(), "two".into(), "three".into()])
+            .unwrap();
+
+        let (new_list, candidates) = todo_file.strip_needle_from_todos("one").unwrap();
+        assert!(!new_list.is_empty());
+        assert!(!candidates.is_empty());
+        assert_eq!(new_list.len(), 2);
+        assert_eq!(candidates.len(), 2);
+    }
+
+    #[test]
     fn test_note_append() {
         let tmp_dir = tmp_dir();
         let fs = RootDirectory::try_new(&tmp_dir.path).unwrap();
         let note_dir = fs.note_dir();
 
         note_dir
-            .append("burial - comafields", &Path::new("music/songs.txt"))
+            .append("burial - comafields", Path::new("music/songs.txt"))
             .unwrap();
 
-        let res = note_dir.append("burial - comafields", &Path::new("songs.txt"));
+        let res = note_dir.append("burial - comafields", Path::new("songs.txt"));
         assert!(res.is_err());
 
-        let res = note_dir.append("burial - comafields", &Path::new("research"));
+        let res = note_dir.append("burial - comafields", Path::new("research"));
         assert!(res.is_err());
     }
 
     #[test]
     fn test_note_read_all() {
         let tmp_dir = tmp_dir();
-        let fs = RootDirectory::try_new(&tmp_dir.path).unwrap();
-        let note_dir = fs.note_dir();
+        let note_dir = RootDirectory::try_new(&tmp_dir.path).unwrap().note_dir();
+        let path = note_dir.path.join("music");
+        create_dir(&path).unwrap();
+        let path = path.join("songs.txt");
+        std::fs::File::create_new(&path).unwrap();
 
-        let path = &Path::new("music/songs.txt");
-
-        note_dir.append("burial - comafields", path).unwrap();
-
+        let mut f = File::options().write(true).open(&path).unwrap();
+        f.write_all(b"one\n").unwrap();
+        f.write_all(b"two\n").unwrap();
         let mut buf = [0u8; 1024];
-        note_dir.read_all(&mut buf.as_mut_slice(), path).unwrap();
+        note_dir.read_all(&mut buf.as_mut_slice(), &path).unwrap();
         assert!(!buf.is_empty());
 
-        let bad_path = &Path::new("music/ass.txt");
+        let bad_path = Path::new("music/ass.txt");
         let mut buf = [0u8; 1024];
         let res = note_dir.read_all(&mut buf.as_mut_slice(), bad_path);
         assert!(matches!(res.err().unwrap().kind(), ErrorKind::NotFound));
@@ -536,19 +592,22 @@ mod tests {
     #[test]
     fn test_note_find_lines_recursive() {
         let tmp_dir = tmp_dir();
-        let fs = RootDirectory::try_new(&tmp_dir.path).unwrap();
-        let note_dir = fs.note_dir();
+        let note_dir = RootDirectory::try_new(&tmp_dir.path).unwrap().note_dir();
+        let mut path = note_dir.path.join("music");
+        create_dir(&path).unwrap();
+        path.push("songs.txt");
+        File::create_new(&path).unwrap();
+        let mut f = File::options().write(true).open(&path).unwrap();
+        f.write_all(b"burial - comafields").unwrap();
 
-        note_dir
-            .append("burial - comafields", &Path::new("music/songs.txt"))
-            .unwrap();
-
-        note_dir
-            .append(
-                "how coma affects the relatives",
-                &Path::new("health/dying.txt"),
-            )
-            .unwrap();
+        path.pop();
+        path.pop();
+        path.push("health");
+        create_dir(&path).unwrap();
+        path.push("dying.txt");
+        std::fs::File::create_new(&path).unwrap();
+        let mut f = File::options().write(true).open(&path).unwrap();
+        f.write_all(b"how coma affects relatives").unwrap();
 
         let mut buf = [0u8; 1024];
         note_dir
@@ -559,29 +618,32 @@ mod tests {
     }
 
     #[test]
-    fn test_strip_needle_from_file() {
+    fn test_note_strip_needle_from_file() {
         let tmp_dir = tmp_dir();
-        let fs = RootDirectory::try_new(&tmp_dir.path).unwrap();
-        let note_dir = fs.note_dir();
-        let path = Path::new("music/songs.txt");
-
-        note_dir.append("burial - comafields", path).unwrap();
-        note_dir
-            .append("actress - caves of paradise", path)
+        let note_dir = RootDirectory::try_new(&tmp_dir.path).unwrap().note_dir();
+        let mut path = note_dir.path.join("music");
+        create_dir(&path).unwrap();
+        path.push("songs.txt");
+        File::create_new(&path).unwrap();
+        let mut f = File::options().read(true).write(true).open(&path).unwrap();
+        f.write_all(b"burial - comafields\n").unwrap();
+        f.write_all(b"affects\n").unwrap();
+        f.write_all(b"relatives\n").unwrap();
+        f.write_all(b"how coma affects relatives\n").unwrap();
+        let (new_list, candidates) = note_dir
+            .strip_needle_from_note(FindParams {
+                needle: "coma",
+                case_sensitive: false,
+                path: Path::new("music/songs.txt"),
+            })
             .unwrap();
-        note_dir.append("hnny - kitigai", path).unwrap();
-
-        let path = note_dir.path.join(path);
-        let (new_list, candidates) = strip_needle_from_file(FindParams {
-            needle: "hnny",
-            case_sensitive: false,
-            path: &path,
-        })
-        .unwrap();
-
-        assert_eq!(candidates[0], "hnny - kitigai");
+        assert!(!new_list.is_empty());
+        assert!(!candidates.is_empty());
         assert_eq!(new_list.len(), 2);
-        assert!(new_list.contains(&"actress - caves of paradise".to_string()));
-        assert!(new_list.contains(&"burial - comafields".to_string()));
+        assert_eq!(candidates.len(), 2);
+        assert!(new_list.contains(&"affects".to_string()));
+        assert!(new_list.contains(&"relatives".to_string()));
+        assert!(candidates.contains(&"how coma affects relatives".to_string()));
+        assert!(candidates.contains(&"burial - comafields".to_string()));
     }
 }
