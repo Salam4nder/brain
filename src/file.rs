@@ -2,7 +2,7 @@
 /// This module expects that all input arguments are valid, since we validate them in the parsing
 /// layer (see command.rs).
 use std::{
-    fs::{File, OpenOptions, create_dir, create_dir_all},
+    fs::{File, OpenOptions, create_dir, create_dir_all, remove_file},
     io::{Error, Read, Write},
     path::{Path, PathBuf},
 };
@@ -220,6 +220,18 @@ impl NoteDir {
     /// [`std::io::Error`] if we can't write to the file.
     pub fn write_lines_truncated(&self, path: &Path, lines: &[String]) -> Result<(), Error> {
         write_lines_truncated(&self.path.join(path), lines)
+    }
+
+    /// Remove a file from the notes directory.
+    ///
+    /// # Errors
+    ///
+    /// [`std::io::Error`] if:
+    /// * File does not exist.
+    /// * User has no permission to remove the file.
+    /// * Path leads to a directory.
+    pub fn remove_file(&self, path: impl AsRef<Path>) -> Result<(), Error> {
+        remove_file(&self.path.join(path))
     }
 
     ///  Recursively walk the note directories and print them to stdout.
@@ -645,5 +657,21 @@ mod tests {
         assert!(new_list.contains(&"relatives".to_string()));
         assert!(candidates.contains(&"how coma affects relatives".to_string()));
         assert!(candidates.contains(&"burial - comafields".to_string()));
+    }
+
+    #[test]
+    fn test_note_remove_file() {
+        let tmp_dir = tmp_dir();
+        let note_dir = RootDirectory::try_new(&tmp_dir.path).unwrap().note_dir();
+        let mut path = note_dir.path.join("music");
+        create_dir(&path).unwrap();
+        path.push("songs.txt");
+        File::create_new(&path).unwrap();
+        let mut f = File::options().read(true).write(true).open(&path).unwrap();
+        f.write_all(b"burial - comafields\n").unwrap();
+        f.write_all(b"affects\n").unwrap();
+
+        note_dir.remove_file(&path).unwrap();
+        assert!(!std::fs::exists(path).unwrap())
     }
 }

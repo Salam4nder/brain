@@ -127,6 +127,12 @@ fn main() -> Result<(), String> {
                     .map_err(|e| e.to_string())?;
             }
         }
+        Command::Note(NoteCommand::Clear { path }) => {
+            file_structure
+                .note_dir()
+                .remove_file(path)
+                .map_err(|e| e.to_string())?;
+        }
         Command::Remind(RemindCommand::Timed { title, delay_secs }) => {
             notify::remind(&notify::RemindParams {
                 title,

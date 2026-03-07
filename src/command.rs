@@ -75,6 +75,7 @@ pub enum NoteCommand {
     Read { path: PathBuf },
     Find { query: String, case_sensitive: bool },
     Print,
+    Clear { path: PathBuf },
     Remove { query: String, path: PathBuf },
 }
 
@@ -200,6 +201,14 @@ fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteComm
             }
             Ok(NoteCommand::Remove { query, path })
         }
+        "clear" => {
+            let path = iter.next().ok_or(err_location_msg)?;
+            let path = parse_path(&path)?;
+            if iter.next().is_some() {
+                return Err("`note` rm only takes one argument".into());
+            }
+            Ok(NoteCommand::Clear { path })
+        }
         path => {
             let path = parse_path(path)?;
             let Some(note) = iter.next() else {
@@ -275,7 +284,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_todo_correctly() {
+    fn test_parse_todo() {
         let args = [];
         parse_todo_command(args).unwrap();
 
@@ -301,12 +310,34 @@ mod tests {
     }
 
     #[test]
-    fn parses_note_correctly() {
+    fn tet_parse_note() {
         let args = ["songs/music.txt", "new_note"].map(String::from);
+        parse_note_command(args).unwrap();
+
+        let args = ["rm", "songs/music.txt", "query"].map(String::from);
         parse_note_command(args).unwrap();
 
         let args = ["read", "songs/music.txt"].map(String::from);
         parse_note_command(args).unwrap();
+
+        let args = ["clear", "songs/music.txt"].map(String::from);
+        parse_note_command(args).unwrap();
+
+        let args = ["rm", "songs/music.txt"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(cmd.is_err());
+
+        let args = ["rm"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(cmd.is_err());
+
+        let args = ["clear", "one/two.txt", "query"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(cmd.is_err());
+
+        let args = ["clear"].map(String::from);
+        let cmd = parse_note_command(args);
+        assert!(cmd.is_err());
 
         let args = ["one/ music.txt", "hi"].map(String::from);
         let cmd = parse_note_command(args);
@@ -382,7 +413,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_remind_correctly() {
+    fn test_parse_remind() {
         let args = ["static", "dishes", "-m", "50"].map(String::from);
         let cmd = parse_remind_command(args).unwrap();
         assert!(matches!(
