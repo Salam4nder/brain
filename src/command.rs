@@ -88,6 +88,11 @@ pub enum HelpCommand {
     Remind,
 }
 
+/// Parses `args` and returns a [`Command`].
+///
+/// # Errors
+///
+/// Returns an error if `args` is empty.
 pub fn parse_command_from_args(args: &mut std::env::Args) -> Result<Command, String> {
     if args.next().is_none() {
         return Err("args empty".into());
@@ -101,6 +106,11 @@ pub fn parse_command_from_args(args: &mut std::env::Args) -> Result<Command, Str
     }
 }
 
+/// Parses `args` and returns a [`TodoCommand`].
+///
+/// # Errors
+///
+/// Returns an error if `args` can't be parsed to a valid [`TodoCommand`].
 fn parse_todo_command<I>(args: I) -> Result<TodoCommand, String>
 where
     I: IntoIterator<Item = String>,
@@ -136,6 +146,11 @@ where
     }
 }
 
+/// Parses `args` and returns a [`NoteCommand`].
+///
+/// # Errors
+///
+/// Returns an error if `args` can't be parsed to a valid [`NoteCommand`].
 fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteCommand, String> {
     let err_location_msg = "`note` expects a location, e.g: `music/songs.txt`";
     let mut iter = args.into_iter();
@@ -226,6 +241,11 @@ fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteComm
     }
 }
 
+/// Parses `args` and returns a [`RemindCommand`].
+///
+/// # Errors
+///
+/// Returns an error if `args` can't be parsed to a valid [`RemindCommand`].
 fn parse_remind_command(args: impl IntoIterator<Item = String>) -> Result<RemindCommand, String> {
     let mut iter = args.into_iter().map(|s| s.to_ascii_lowercase());
 
@@ -253,6 +273,11 @@ fn parse_remind_command(args: impl IntoIterator<Item = String>) -> Result<Remind
     Ok(RemindCommand { title, delay_secs })
 }
 
+/// Parses `args` and returns a [`HelpCommand`].
+///
+/// # Errors
+///
+/// Returns an error if `args` can't be parsed to a valid [`HelpCommand`].
 fn parse_help_command(args: impl IntoIterator<Item = String>) -> Result<HelpCommand, String> {
     let mut iter = args.into_iter().map(|s| s.to_ascii_lowercase());
     let Some(first) = iter.next() else {
