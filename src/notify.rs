@@ -6,6 +6,13 @@ pub struct RemindParams {
     pub notification_delay_secs: u64,
 }
 
+/// Makes sure `notify-send` is installed on the host machine and then calls it from
+/// [`RemindParams`].
+///
+/// # Errors
+///
+/// Returns an error if the host machine does not have `notify-send` installed or we can't invoke
+/// the [`Command`].
 pub fn remind(params: &RemindParams) -> Result<(), String> {
     if !notify_send_is_installed() {
         return Err("The `remind` command requires `notify-send` to be installed.".into());
