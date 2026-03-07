@@ -224,7 +224,7 @@ impl NoteDir {
         path: impl AsRef<Path>,
         lines: &[String],
     ) -> Result<(), Error> {
-        write_lines_truncated(lines, &self.path.join(path))
+        write_lines_truncated(lines, self.path.join(path))
     }
 
     /// Remove a file from the notes directory.
@@ -684,6 +684,6 @@ mod tests {
         f.write_all(b"affects\n").unwrap();
 
         note_dir.remove_file(&path).unwrap();
-        assert!(!std::fs::exists(path).unwrap())
+        assert!(!std::fs::exists(path).unwrap());
     }
 }

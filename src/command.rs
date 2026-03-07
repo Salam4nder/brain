@@ -322,7 +322,7 @@ mod tests {
         assert!(matches!(
             cmd,
             NoteCommand::New{ note, path }
-                if note == "new_note" && path == PathBuf::from("songs/music.txt")
+                if note == "new_note" && *path == *"songs/music.txt"
         ));
 
         let args = ["rm", "songs/music.txt", "query"].map(String::from);
@@ -330,7 +330,7 @@ mod tests {
         assert!(matches!(
             cmd,
             NoteCommand::Remove{ query, path }
-                if query == "query" && path == PathBuf::from("songs/music.txt")
+                if query == "query" && *path == *"songs/music.txt"
         ));
 
         let args = ["read", "songs/music.txt"].map(String::from);
@@ -338,7 +338,7 @@ mod tests {
         assert!(matches!(
             cmd,
             NoteCommand::Read{ path }
-                if path == PathBuf::from("songs/music.txt")
+                if *path == *"songs/music.txt"
         ));
 
         let args = ["clear", "songs/music.txt"].map(String::from);
@@ -346,7 +346,7 @@ mod tests {
         assert!(matches!(
             cmd,
             NoteCommand::Clear{ path }
-                if path == PathBuf::from("songs/music.txt")
+                if *path == *"songs/music.txt"
         ));
 
         let args = ["rm", "songs/music.txt"].map(String::from);
