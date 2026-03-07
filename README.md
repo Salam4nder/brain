@@ -19,9 +19,9 @@ More services to come! :-)
 `remind` needs `notify-send` to work!
 
 ```bash
-brain remind static 'Do the dishes!' -m 5
+brain remind 'Do the dishes!' -m 5
 
-brain remind timed 'Take out the trash' -s 15
+brain remind 'Take out the trash' -s 15
 ```
 
 ### help
