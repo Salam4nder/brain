@@ -2,7 +2,7 @@
 /// This module expects that all input arguments are valid, since we validate them in the parsing
 /// layer (see command.rs).
 use std::{
-    fs::{File, OpenOptions, create_dir, create_dir_all, remove_file},
+    fs::{File, OpenOptions, create_dir, create_dir_all, remove_dir, remove_file},
     io::{Error, Read, Write},
     path::{Path, PathBuf},
 };
@@ -24,8 +24,8 @@ impl RootDirectory {
     /// # Errors
     ///
     /// [`std::io::Error`] is returned if we can't create any of the necessary directories.
-    pub fn try_new(root_path: &Path) -> Result<Self, Error> {
-        let mut todo_file_path = PathBuf::from(&root_path)
+    pub fn try_new(root_path: impl AsRef<Path>) -> Result<Self, Error> {
+        let mut todo_file_path = PathBuf::from(root_path.as_ref())
             .join(DEFAULT_ROOT_DIRECTORY)
             .join(DEFAULT_TODO_DIRECTORY);
         create_dir_all(&todo_file_path)?;
@@ -35,7 +35,7 @@ impl RootDirectory {
             println!("Created {}", &todo_file_path.display());
         }
 
-        let notes_dir_path = PathBuf::from(&root_path)
+        let notes_dir_path = PathBuf::from(root_path.as_ref())
             .join(DEFAULT_ROOT_DIRECTORY)
             .join(DEFAULT_NOTE_DIRECTORY);
         let exists = std::fs::exists(&notes_dir_path)?;
@@ -95,7 +95,7 @@ impl TodoFile {
     ///
     /// [`std::io::Error`] if we can't write to the file.
     pub fn write_all_truncate(&self, todos: &[String]) -> Result<(), Error> {
-        write_lines_truncated(&self.path, todos)
+        write_lines_truncated(todos, &self.path)
     }
 
     /// Append a `todo` to the [`TodoFile`].
@@ -137,8 +137,9 @@ impl NoteDir {
     /// # Errors
     ///
     /// Returns [`std::io::Error`] if we can't perform the underlying file operations.
-    pub fn append(&self, note: &str, path: &Path) -> Result<(), Error> {
+    pub fn append(&self, note: &str, path: impl AsRef<Path>) -> Result<(), Error> {
         let (directory_path, _) = path
+            .as_ref()
             .to_str()
             .ok_or(Error::other("path can't be empty"))?
             .split_once('/')
@@ -148,13 +149,13 @@ impl NoteDir {
             create_dir(&directory_path)?;
         }
 
-        let file_exists = std::fs::exists(path)?;
+        let file_exists = std::fs::exists(path.as_ref())?;
         let mut file = File::options()
             .append(true)
             .create(true)
-            .open(self.path.join(path))?;
+            .open(self.path.join(path.as_ref()))?;
         if !file_exists {
-            println!("Created {}", path.display());
+            println!("Created {}", path.as_ref().display());
         }
 
         writeln!(&mut file, "{note}")?;
@@ -167,7 +168,7 @@ impl NoteDir {
     ///
     /// Returns [`std::io::ErrorKind::NotFound`] if we can't find the given file or
     /// [`std::io::Error`] on failed writes or reads.
-    pub fn read_all(&self, buf: &mut dyn Write, path: &Path) -> Result<(), Error> {
+    pub fn read_all(&self, buf: &mut dyn Write, path: impl AsRef<Path>) -> Result<(), Error> {
         let path = PathBuf::from(&self.path).join(path);
 
         let mut f = File::open(path)?;
@@ -218,8 +219,12 @@ impl NoteDir {
     /// # Errors
     ///
     /// [`std::io::Error`] if we can't write to the file.
-    pub fn write_lines_truncated(&self, path: &Path, lines: &[String]) -> Result<(), Error> {
-        write_lines_truncated(&self.path.join(path), lines)
+    pub fn write_lines_truncated(
+        &self,
+        path: impl AsRef<Path>,
+        lines: &[String],
+    ) -> Result<(), Error> {
+        write_lines_truncated(lines, &self.path.join(path))
     }
 
     /// Remove a file from the notes directory.
@@ -247,7 +252,7 @@ impl NoteDir {
     ///
     /// [`std::io::Error`] if we can't read any of the directories.
     pub fn print(&self) -> Result<(), Error> {
-        walk(&self.path, &mut PrintOp {})
+        walk(&mut PrintOp {}, &self.path)
     }
 }
 
@@ -256,7 +261,7 @@ impl NoteDir {
 /// # Errors
 ///
 /// [`std::io::Error`] if we can't write to the file.
-fn write_lines_truncated(path: &Path, lines: &[String]) -> Result<(), Error> {
+fn write_lines_truncated(lines: &[String], path: impl AsRef<Path>) -> Result<(), Error> {
     let mut file = OpenOptions::new().write(true).truncate(true).open(path)?;
     let mut v = lines.join("\n");
     v.push('\n');
@@ -268,7 +273,7 @@ fn write_lines_truncated(path: &Path, lines: &[String]) -> Result<(), Error> {
 /// # Errors
 ///
 /// Returns [`std::io::Error`] if we fail to read the file to string.
-fn read_all(path: &Path) -> Result<String, Error> {
+fn read_all(path: impl AsRef<Path>) -> Result<String, Error> {
     let mut file = File::open(path)?;
     let mut out = String::new();
     file.read_to_string(&mut out)?;
@@ -313,12 +318,12 @@ fn strip_needle_from_file(params: &FindParams) -> Result<(Vec<String>, Vec<Strin
 fn find_lines_recursive(params: &FindParams) -> Result<Vec<String>, Error> {
     let mut out = vec![];
     walk(
-        params.path,
         &mut FindOp {
             query: params.needle,
             case_sensitive: params.case_sensitive,
             out: &mut out,
         },
+        params.path,
     )?;
     Ok(out)
 }
@@ -329,14 +334,14 @@ fn find_lines_recursive(params: &FindParams) -> Result<Vec<String>, Error> {
 /// # Errors
 ///
 /// [`std::io::Error`] if we can't read any of the directories in `path`.
-fn walk(path: &Path, walk_op: &mut dyn WalkOp) -> Result<(), Error> {
-    if path.is_dir() {
+fn walk(walk_op: &mut dyn WalkOp, path: impl AsRef<Path>) -> Result<(), Error> {
+    if path.as_ref().is_dir() {
         for dir in std::fs::read_dir(path)? {
             let dir = dir?;
             let path = dir.path();
             if path.is_dir() {
                 walk_op.dir_op(&path)?;
-                walk(&path, walk_op)?;
+                walk(walk_op, path)?;
             } else {
                 walk_op.file_op(&path)?;
             }
