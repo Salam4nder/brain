@@ -136,9 +136,8 @@ fn main() -> Result<(), String> {
         Command::Remind(RemindCommand { title, delay_secs }) => {
             notify::remind(&notify::RemindParams {
                 title,
-                desc: "This notification will expire in 10 seconds".into(),
+                desc: "This notification was sent by `brain`. It has to be acknowledged.".into(),
                 notification_delay_secs: delay_secs,
-                is_static: false,
             })?;
         }
     }
