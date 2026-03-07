@@ -3,7 +3,7 @@
 /// layer (see command.rs).
 use std::{
     fs::{File, OpenOptions, create_dir, create_dir_all},
-    io::{Error, ErrorKind, Read, Write},
+    io::{Error, Read, Write},
     path::{Path, PathBuf},
 };
 
@@ -118,7 +118,7 @@ impl TodoFile {
         &self,
         needle: &str,
     ) -> Result<(Vec<String>, Vec<String>), Error> {
-        strip_needle_from_file(FindParams {
+        strip_needle_from_file(&FindParams {
             needle,
             case_sensitive: false,
             path: &self.path,
@@ -140,12 +140,9 @@ impl NoteDir {
     pub fn append(&self, note: &str, path: &Path) -> Result<(), Error> {
         let (directory_path, _) = path
             .to_str()
-            .ok_or(Error::new(ErrorKind::Other, "path can't be empty"))?
+            .ok_or(Error::other("path can't be empty"))?
             .split_once('/')
-            .ok_or(Error::new(
-                ErrorKind::Other,
-                "path must be in the form of `directory/file`",
-            ))?;
+            .ok_or(Error::other("path must be in the form of `directory/file`"))?;
         let directory_path = PathBuf::from(&self.path).join(directory_path);
         if !std::fs::exists(&directory_path)? {
             create_dir(&directory_path)?;
@@ -160,7 +157,7 @@ impl NoteDir {
             println!("Created {}", path.display());
         }
 
-        writeln!(&mut file, "{}", note)?;
+        writeln!(&mut file, "{note}")?;
         Ok(())
     }
 
@@ -190,7 +187,7 @@ impl NoteDir {
         case_sensitive: bool,
         buf: &mut dyn Write,
     ) -> Result<(), Error> {
-        let out = find_lines_recursive(FindParams {
+        let out = find_lines_recursive(&FindParams {
             needle,
             case_sensitive,
             path: &self.path,
@@ -207,9 +204,9 @@ impl NoteDir {
     /// [`std::io::Error`] if we can't open the file.
     pub fn strip_needle_from_note(
         &self,
-        params: FindParams,
+        params: &FindParams,
     ) -> Result<(Vec<String>, Vec<String>), Error> {
-        strip_needle_from_file(FindParams {
+        strip_needle_from_file(&FindParams {
             needle: params.needle,
             case_sensitive: params.case_sensitive,
             path: &self.path.join(params.path),
@@ -264,7 +261,7 @@ fn read_all(path: &Path) -> Result<String, Error> {
 /// # Errors
 ///
 /// [`std::io::Error`] if we can't open the file.
-fn strip_needle_from_file(params: FindParams) -> Result<(Vec<String>, Vec<String>), Error> {
+fn strip_needle_from_file(params: &FindParams) -> Result<(Vec<String>, Vec<String>), Error> {
     let predicate = |s: &str| -> bool {
         if params.case_sensitive {
             s.to_ascii_lowercase()
@@ -294,7 +291,7 @@ fn strip_needle_from_file(params: FindParams) -> Result<(Vec<String>, Vec<String
 /// # Errors
 ///
 /// Returns [`std::io::Error`] if we fail to visit the directories or files.
-fn find_lines_recursive(params: FindParams) -> Result<Vec<String>, Error> {
+fn find_lines_recursive(params: &FindParams) -> Result<Vec<String>, Error> {
     let mut out = vec![];
     walk(
         params.path,
@@ -313,7 +310,7 @@ fn find_lines_recursive(params: FindParams) -> Result<Vec<String>, Error> {
 /// # Errors
 ///
 /// [`std::io::Error`] if we can't read any of the directories in `path`.
-fn walk<'a>(path: &Path, walk_op: &mut dyn WalkOp) -> Result<(), Error> {
+fn walk(path: &Path, walk_op: &mut dyn WalkOp) -> Result<(), Error> {
     if path.is_dir() {
         for dir in std::fs::read_dir(path)? {
             let dir = dir?;
@@ -343,13 +340,13 @@ struct PrintOp {}
 impl WalkOp for PrintOp {
     fn dir_op(&mut self, path: &Path) -> Result<(), Error> {
         let path: PathBuf = PathBuf::from(path).iter().rev().take(1).collect();
-        println!("{path:?}");
+        println!("{}", path.display());
         Ok(())
     }
 
     fn file_op(&mut self, path: &Path) -> Result<(), Error> {
         let path: PathBuf = PathBuf::from(path).iter().rev().take(1).collect();
-        println!("\t{path:?}");
+        println!("\t{}", path.display());
         Ok(())
     }
 }
@@ -363,13 +360,13 @@ struct FindOp<'a> {
     out: &'a mut Vec<String>,
 }
 
-impl<'a> WalkOp for FindOp<'a> {
+impl WalkOp for FindOp<'_> {
     fn dir_op(&mut self, _: &Path) -> Result<(), Error> {
         Ok(())
     }
 
     fn file_op(&mut self, path: &Path) -> Result<(), Error> {
-        let buf = std::fs::read_to_string(&path)?;
+        let buf = std::fs::read_to_string(path)?;
         let found: Vec<String> = buf
             .lines()
             .filter(|v| {
@@ -586,7 +583,10 @@ mod tests {
         let bad_path = Path::new("music/ass.txt");
         let mut buf = [0u8; 1024];
         let res = note_dir.read_all(&mut buf.as_mut_slice(), bad_path);
-        assert!(matches!(res.err().unwrap().kind(), ErrorKind::NotFound));
+        assert!(matches!(
+            res.err().unwrap().kind(),
+            std::io::ErrorKind::NotFound
+        ));
     }
 
     #[test]
@@ -631,7 +631,7 @@ mod tests {
         f.write_all(b"relatives\n").unwrap();
         f.write_all(b"how coma affects relatives\n").unwrap();
         let (new_list, candidates) = note_dir
-            .strip_needle_from_note(FindParams {
+            .strip_needle_from_note(&FindParams {
                 needle: "coma",
                 case_sensitive: false,
                 path: Path::new("music/songs.txt"),

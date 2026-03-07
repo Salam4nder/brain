@@ -86,7 +86,7 @@ fn main() -> Result<(), String> {
                 .read_all(&mut std::io::stdout(), &path)
                 .map_err(|e| {
                     if matches!(e.kind(), std::io::ErrorKind::NotFound) {
-                        format!("{:?} not found", &path)
+                        format!("{} not found", path.display())
                     } else {
                         e.to_string()
                     }
@@ -104,7 +104,7 @@ fn main() -> Result<(), String> {
         Command::Note(NoteCommand::Remove { path, query }) => {
             let (list, remove_candidates) = file_structure
                 .note_dir()
-                .strip_needle_from_note(file::FindParams {
+                .strip_needle_from_note(&file::FindParams {
                     needle: &query,
                     case_sensitive: false,
                     path: &path,

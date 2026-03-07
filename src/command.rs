@@ -192,8 +192,8 @@ fn parse_note_command(args: impl IntoIterator<Item = String>) -> Result<NoteComm
             Ok(NoteCommand::Read { path })
         }
         "rm" => {
-            let query = iter.next().ok_or("`note` rm needs a query")?;
             let path = iter.next().ok_or(err_location_msg)?;
+            let query = iter.next().ok_or("`note` rm needs a query")?;
             let path = parse_path(&path)?;
             if iter.next().is_some() {
                 return Err("`note` rm only takes one argument".into());
