@@ -4,8 +4,8 @@ pub const MSG_HELP_TODO: &str = "
 USAGE: todo [SUB COMMAND]
 
 SUB COMMANDS:
-    <msg>    - Adds <msg> to your TODOs.
-    ls       - List TODOs.
+    <todo>   - Adds <todo> to your TODOs.
+    ls       - List TODOs. No args defaults to ls.
     rm <arg> - Remove one or more TODOs that match ARG.
     clear    - Clear all TODOs.
 
@@ -21,6 +21,9 @@ USAGE: note [PATH] | [SUB COMMAND] [OPTIONS]
 
 SUB COMMANDS:
     find <query> [OPTIONS] - Find lines matching <query> in all your notes.
+    rm <query>             - Remove lines matching `query` in the note file.
+    clear                  - Remove the entire note file. If it is the only file left in the direcotory, also remove the directory.
+    read                   - Read the contents of a note file. Can be omitted.
 
 OPTIONS:
     -c: <query> is case sensitive.
@@ -30,21 +33,19 @@ EXAMPLES:
     note music/songs.txt 'Actress - Turin'
     note movies/must-see.txt 'Victoria'
     note music/songs.txt
+    note read music/songs.txt // This is equivalent to above.
     note find play
     note find Play -c
+    note clear music/songs.txt
 ";
 
 pub const MSG_HELP_REMIND: &str = "
-USAGE: remind <SUB COMMAND> <title> <unit> <delay>
-
-SUB COMMANDS:
-    timed  - Your reminder notification will disappear in 10 seconds.
-    static - Your reminder notification will remain until you manually acknowledge it.
+USAGE: remind <title> <unit> <delay>
 
 EXAMPLES:
-    remind timed read -m 15
-    remind static dishes -s 10
-    remind static laundry -h 2
+    remind read -m 15
+    remind dishes -s 10
+    remind laundry -h 2
 ";
 
 #[derive(Debug)]
