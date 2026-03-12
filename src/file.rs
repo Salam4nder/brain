@@ -149,13 +149,11 @@ impl NoteDir {
             create_dir(&directory_path)?;
         }
 
-        let file_exists = std::fs::exists(path.as_ref())?;
-        let mut file = File::options()
-            .append(true)
-            .create(true)
-            .open(self.path.join(path.as_ref()))?;
+        let path = self.path.join(path);
+        let file_exists = std::fs::exists(&path)?;
+        let mut file = File::options().append(true).create(true).open(&path)?;
         if !file_exists {
-            println!("Created {}", path.as_ref().display());
+            println!("Created {}", &path.display());
         }
 
         writeln!(&mut file, "{note}")?;
